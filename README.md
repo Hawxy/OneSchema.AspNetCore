@@ -2,10 +2,11 @@
 
 [![NuGet](https://img.shields.io/nuget/v/OneSchema.AspNetCore.svg?style=flat-square)](https://www.nuget.org/packages/OneSchema.AspNetCore)
 
-ASP.NET Core integration for [OneSchema](https://www.oneschema.co/) validation
-webhooks. Provides minimal-API endpoint mapping, strongly-typed row models, optional
-JWT request validation, helpers for batch lookups against your data store, and an
-API client for retrieving imported rows.
+ASP.NET Core integration for [OneSchema](https://www.oneschema.co/). Provides
+minimal-API endpoint mapping for validation webhooks, strongly-typed row models, optional
+JWT request validation, helpers for batch lookups against your data store, an API client
+for retrieving imported rows, batched import handlers for processing completed embed
+sessions, and an in-memory client fake for tests.
 
 Requires .NET 10+
 
@@ -44,18 +45,15 @@ app.MapValidationHook<ContactValidationHandler, ContactRow>("/webhooks/validate-
 
 app.MapValidationHook<ProductUniquenessHandler, ProductRow>("/webhooks/validate-products");
 
-// 4. Generate a JWT to send to OneSchema (optional, required if using JWT validation).
-app.MapGet("/validation/jwt", (OneSchemaJwtContext jwtContext, HttpContext httpContext) =>
-{    
-    var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
-
-    var additionalClaims = new Dictionary<string, object>()
-        { { "org-id", httpContext.User.FindFirstValue("org-id")! } };
-    
-    var jwt = jwtContext.GenerateEmbedToken(userId, additionalClaims);
-
-    return jwt;
-});
+// 4. (Optional) Mint embed tokens for your frontend as { jwt, clientId }.
+app.MapOneSchemaEmbedToken("/validation/jwt", httpContext => new OneSchemaEmbedTokenRequest
+{
+    UserId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)!,
+    AdditionalClaims = new Dictionary<string, object>
+    {
+        ["org-id"] = httpContext.User.FindFirstValue("org-id")!,
+    },
+}).RequireAuthorization();
 
 app.Run();
 ```
@@ -186,23 +184,31 @@ app.MapValidationHook<ContactValidationHandler, ContactRow>("/webhooks/validate-
     .RequireOneSchemaJwtValidation();
 ```
 
-3. Generate a JWT to use in your frontend via `OneSchemaJwtContext`.
-
-```csharp
-app.MapGet("/validation/jwt", (OneSchemaJwtContext ctx, HttpContext httpContext) =>
-{
-    var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
-
-    var additionalClaims = new Dictionary<string, object>()
-        { { "org-id", httpContext.User.FindFirstValue("org-id")! } };
-    
-    return ctx.GenerateEmbedToken(userId, additionalClaims);
-});
-
-```
+3. Generate a JWT to use in your frontend.
 
 Endpoints without `RequireOneSchemaJwtValidation()` accept unsigned requests.
 Invalid or missing tokens produce `401 Unauthorized`.
+
+### Embed Token Endpoint
+
+`MapOneSchemaEmbedToken` maps a GET endpoint that returns `{ "jwt": "...", "clientId": "..." }` —
+everything a frontend needs to boot the importer, with the client id kept as backend-only
+configuration. You supply the user id and any additional claims from the current request, and
+chain your own auth requirements onto the returned builder:
+
+```csharp
+app.MapOneSchemaEmbedToken("/validation/jwt", httpContext => new OneSchemaEmbedTokenRequest
+{
+    UserId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)!,
+    AdditionalClaims = new Dictionary<string, object>
+    {
+        ["org-id"] = httpContext.User.FindFirstValue("org-id")!,
+    },
+}).RequireAuthorization();
+```
+
+For a custom response shape, inject the `OneSchemaJwtContext` singleton and call
+`GenerateEmbedToken(userId, additionalClaims)` directly.
 
 ## OneSchema API Client
 
@@ -250,6 +256,85 @@ await foreach (var contact in client.StreamImportedRowsAsync<ContactRow>(embedId
 Non-success responses throw `HttpRequestException` with the `StatusCode` populated.
 `AddOneSchemaApiClient` returns an `IHttpClientBuilder`, so resilience or custom handlers
 can be chained, e.g. `.AddStandardResilienceHandler()`.
+
+## Importing Rows with Handlers
+
+To process a completed embed session server-side (e.g. with the importer configured as
+`importConfig: { type: "local", metadataOnly: true }`), implement `OneSchemaImportHandler<TRow>`.
+The base class owns the mechanical loop — streaming rows via the API client, normalizing them
+through `PrepareRow`, buffering into batches of `BatchSize`, and aggregating progress — so an
+implementation only decides how a batch is persisted:
+
+```csharp
+public class ContactImportHandler(AppDbContext db) : OneSchemaImportHandler<ContactRow>
+{
+    public override string TemplateKey => "contacts";
+
+    // Return null to skip a row; skipped rows count toward progress.
+    protected override ContactRow? PrepareRow(ContactRow row)
+        => string.IsNullOrWhiteSpace(row.Email) ? null : row;
+
+    // Optional: wrap the whole import in one transaction. Per-batch writes stay visible
+    // inside it, and disposing on an exception rolls the entire import back.
+    public override async Task<OneSchemaImportProgress> ImportAsync(
+        OneSchemaImportContext context, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var progress = await base.ImportAsync(context, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return progress;
+    }
+
+    protected override async Task<OneSchemaImportBatchResult> ProcessBatchAsync(
+        IReadOnlyList<ContactRow> batch, OneSchemaImportContext context, CancellationToken cancellationToken)
+    {
+        // Dedupe against the database, insert the rest, save, and report the split:
+        // return new OneSchemaImportBatchResult { Imported = added, Skipped = duplicates };
+    }
+}
+```
+
+Register handlers with `AddOneSchemaImportHandler`, then dispatch by template key through
+`IOneSchemaImporter`:
+
+```csharp
+builder.Services.AddOneSchemaImportHandler<ContactImportHandler>();
+
+app.MapPost("/imports/{embedId:int}", async (
+    int embedId, string templateKey, IOneSchemaImporter importer, CancellationToken cancellationToken) =>
+{
+    if (!importer.SupportsTemplate(templateKey))
+        return Results.BadRequest($"Unknown template key '{templateKey}'.");
+
+    var progress = await importer.ImportAsync(templateKey, embedId, cancellationToken: cancellationToken);
+    return Results.Ok(progress);
+});
+```
+
+`ImportAsync` also accepts an optional callback invoked with running totals after each
+successful batch — useful for persisting progress that a status endpoint can report. Running
+large imports in the background (job persistence, queues, progress streaming) is the host
+application's responsibility; the handler seam composes with whichever scheduler or bus you
+already use.
+
+## Testing with FakeOneSchemaApiClient
+
+`OneSchema.AspNetCore.Testing.FakeOneSchemaApiClient` is an in-memory `IOneSchemaApiClient`
+with the same paging, streaming, and serialization semantics as the real client. Seed rows per
+embed id and substitute it for the real client in your test host:
+
+```csharp
+var fake = new FakeOneSchemaApiClient();
+
+fake.SetRows(1234,
+    new Dictionary<string, string?> { ["first_name"] = "Jane", ["email"] = "jane@example.com" });
+
+// Or seed from typed records:
+fake.SetRows(1234, new ContactRow { FirstName = "Jane", Email = "jane@example.com" });
+
+services.RemoveAll<IOneSchemaApiClient>();
+services.AddSingleton<IOneSchemaApiClient>(fake);
+```
 
 ## Webhook Submission
 

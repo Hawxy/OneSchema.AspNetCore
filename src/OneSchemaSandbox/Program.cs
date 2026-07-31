@@ -1,7 +1,7 @@
 using System.Security.Claims;
-using Microsoft.Extensions.Options;
 using OneSchema.AspNetCore.Authentication;
 using OneSchema.AspNetCore.Client;
+using OneSchema.AspNetCore.Import;
 using OneSchema.AspNetCore.Validation;
 using OneSchemaSandbox.Handlers;
 
@@ -11,6 +11,10 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddValidationHookHandler<ContactValidationHandler, ContactRow>();
 builder.Services.AddValidationHookHandler<ProductUniquenessHandler, ProductRow>();
 builder.Services.AddValidationHookHandler<ContactEmailExistsHandler, ContactRow>();
+
+// Register import handlers
+builder.Services.AddSingleton<InMemoryContactStore>();
+builder.Services.AddOneSchemaImportHandler<ContactImportHandler>();
 
 // Configure optional JWT validation
 builder.Services.AddOneSchemaJwtValidation(opts =>
@@ -35,21 +39,28 @@ app.MapValidationHook<ProductUniquenessHandler, ProductRow>("/webhooks/validate-
 
 app.MapValidationHook<ContactEmailExistsHandler, ContactRow>("/webhooks/validate-contacts-exists");
 
-app.MapGet("/validation/jwt", (OneSchemaJwtContext ctx, HttpContext httpContext) =>
+app.MapOneSchemaEmbedToken("/validation/jwt", httpContext => new OneSchemaEmbedTokenRequest
 {
-    var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
-
-    var additionalClaims = new Dictionary<string, object>()
-        { { "org-id", httpContext.User.FindFirstValue("org-id")! } };
-    
-    var jwt = ctx.GenerateEmbedToken(userId, additionalClaims);
-
-    return jwt;
+    UserId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "sandbox-user",
+    AdditionalClaims = new Dictionary<string, object>
+    {
+        ["org-id"] = httpContext.User.FindFirstValue("org-id") ?? "sandbox-org",
+    },
 });
 
 app.MapGet("/imports/{embedId:int}/rows",
     (int embedId, IOneSchemaApiClient client, CancellationToken cancellationToken) =>
         client.GetImportedRowsAsync<ContactRow>(embedId, cancellationToken: cancellationToken));
+
+app.MapPost("/imports/{embedId:int}",
+    async (int embedId, string templateKey, IOneSchemaImporter importer, CancellationToken cancellationToken) =>
+    {
+        if (!importer.SupportsTemplate(templateKey))
+            return Results.BadRequest($"Unknown template key '{templateKey}'.");
+
+        var progress = await importer.ImportAsync(templateKey, embedId, cancellationToken: cancellationToken);
+        return Results.Ok(progress);
+    });
 
 app.Run();
 
