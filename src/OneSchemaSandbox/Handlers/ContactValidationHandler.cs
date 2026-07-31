@@ -1,4 +1,5 @@
-﻿using OneSchema.AspNetCore.Validation;
+using OneSchema.AspNetCore.Api;
+using OneSchema.AspNetCore.Validation;
 using OneSchema.AspNetCore.Validation.Handlers;
 
 namespace OneSchemaSandbox.Handlers;
@@ -6,33 +7,38 @@ namespace OneSchemaSandbox.Handlers;
 /// <summary>
 /// Validates contacts using the strongly-typed <see cref="ContactRow"/> model.
 /// </summary>
-public class ContactValidationHandler : RowValidationHookHandler<ContactRow>
+public class ContactValidationHandler : BatchValidationHookHandler<ContactRow>
 {
-    protected override ValueTask ValidateRowAsync(
-        RowValidationContext<ContactRow> context,
+    protected override Task ValidateAsync(
+        ValidationHookRequest<ContactRow> request,
+        ValidationResultBuilder results,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(context.Values.Email))
+        foreach (var row in request.Rows)
         {
-            context.Error("email", "Email is required.");
-        }
-        else if (!context.Values.Email.Contains('@'))
-        {
-            context.Warning("email", "Email appears invalid.")
-                .WithSuggestion("user@example.com");
+            var values = row.Values;
+
+            if (string.IsNullOrWhiteSpace(values.Email))
+            {
+                results.ForRow(row).Error("email", "Email is required.");
+            }
+            else if (!values.Email.Contains('@'))
+            {
+                results.ForRow(row).Warning("email", "Email appears invalid.")
+                    .WithSuggestion("user@example.com");
+            }
+
+            if (string.IsNullOrWhiteSpace(values.FirstName))
+            {
+                results.ForRow(row).Error("first_name", "First name is required.");
+            }
+
+            if (string.IsNullOrWhiteSpace(values.LastName))
+            {
+                results.ForRow(row).Error("last_name", "Last name is required.");
+            }
         }
 
-        if (string.IsNullOrWhiteSpace(context.Values.FirstName))
-        {
-            context.Error("first_name", "First name is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(context.Values.LastName))
-        {
-            context.Error("last_name", "Last name is required.");
-        }
-
-        return ValueTask.CompletedTask;
+        return Task.CompletedTask;
     }
 }
-
