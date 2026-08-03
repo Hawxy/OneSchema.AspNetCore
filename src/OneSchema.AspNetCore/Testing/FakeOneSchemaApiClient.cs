@@ -143,6 +143,33 @@ public sealed class FakeOneSchemaApiClient : IOneSchemaApiClient
     }
 
     /// <inheritdoc />
+    /// <remarks>Synthesized from the seeded rows: status <c>"imported"</c>, columns from the union
+    /// of row keys with the key as the column name.</remarks>
+    public Task<EmbedDetail> GetEmbedAsync(int embedId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var rows = _rows.GetValueOrDefault(embedId) ?? [];
+
+        return Task.FromResult(new EmbedDetail
+        {
+            Id = embedId,
+            TemplateKey = TemplateKey,
+            Status = "imported",
+            ImportedRowCount = rows.Length,
+            Columns = rows.SelectMany(static x => x.Keys)
+                .Distinct(StringComparer.Ordinal)
+                .Select(static (key, index) => new EmbedColumn
+                {
+                    Id = index + 1,
+                    Name = key,
+                    TemplateColumnKey = key,
+                })
+                .ToArray(),
+        });
+    }
+
+    /// <inheritdoc />
     /// <remarks>
     /// The returned URL is synthetic — download it via
     /// <see cref="StreamImportedFileRowsAsync(int, ImportedFileRowFilter, CancellationToken)"/>,

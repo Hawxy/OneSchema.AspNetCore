@@ -82,8 +82,8 @@ public abstract class OneSchemaImportHandler<TRow> : IOneSchemaImportHandler
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// The row source for the import. Defaults to streaming the imported CSV file — two requests
-    /// in total, regardless of row count. Override to page the imported-rows endpoint instead,
+    /// The row source for the import. Defaults to streaming the imported CSV file — a fixed
+    /// three requests, regardless of row count. Override to page the imported-rows endpoint instead,
     /// e.g. when the presigned file host is unreachable from the importing environment:
     /// <code>
     /// protected override IAsyncEnumerable&lt;ContactRow&gt; StreamRowsAsync(

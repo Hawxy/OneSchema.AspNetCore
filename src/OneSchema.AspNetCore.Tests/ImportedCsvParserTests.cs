@@ -98,6 +98,18 @@ public class ImportedCsvParserTests
     }
 
     [Test]
+    public async Task Header_map_renames_mapped_headers_and_passes_unmapped_through()
+    {
+        var map = new Dictionary<string, string> { ["Employer Name"] = "name" };
+        using var stream = new MemoryStream("Employer Name,notes\nAcme,hi\n"u8.ToArray());
+
+        var rows = await ImportedCsvParser.ParseAsync(stream, map).ToListAsync();
+
+        await Assert.That(rows[0].Keys).IsEquivalentTo(["name", "notes"]);
+        await Assert.That(rows[0]["name"]).IsEqualTo("Acme");
+    }
+
+    [Test]
     public async Task Cancellation_stops_parsing()
     {
         using var cts = new CancellationTokenSource();
@@ -106,7 +118,7 @@ public class ImportedCsvParserTests
 
         await Assert.That(async () =>
         {
-            await foreach (var _ in ImportedCsvParser.ParseAsync(stream, cts.Token))
+            await foreach (var _ in ImportedCsvParser.ParseAsync(stream, cancellationToken: cts.Token))
             {
             }
         }).Throws<OperationCanceledException>();

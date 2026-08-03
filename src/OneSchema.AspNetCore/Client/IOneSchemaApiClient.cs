@@ -82,8 +82,19 @@ public interface IOneSchemaApiClient
         CancellationToken cancellationToken = default) where TRecord : class;
 
     /// <summary>
+    /// Gets an embed session's details — template key, status, columns, and (once imported) the
+    /// total imported row count.
+    /// Throws <see cref="HttpRequestException"/> if the API returns a non-success status code.
+    /// </summary>
+    /// <param name="embedId">The id of the embed session.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
+    Task<EmbedDetail> GetEmbedAsync(int embedId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Gets a presigned URL for the imported CSV file of an embed session. The URL is valid for
-    /// 15 minutes and must be downloaded without the OneSchema API key.
+    /// 15 minutes and must be downloaded without the OneSchema API key. Note the file's headers
+    /// are template column display names, not template column keys — the streaming variants remap
+    /// them; raw downloads must handle this themselves.
     /// Throws <see cref="HttpRequestException"/> if the API returns a non-success status code.
     /// </summary>
     /// <param name="embedId">The id of the embed session.</param>
@@ -96,10 +107,11 @@ public interface IOneSchemaApiClient
 
     /// <summary>
     /// Streams all imported rows for an embed session by downloading and parsing the imported CSV
-    /// file — two requests in total, regardless of row count. Prefer this over
-    /// <see cref="StreamImportedRowsAsync(int, int, CancellationToken)"/> for large imports, where
-    /// per-page requests dominate the import time. Empty cells are returned as
-    /// <see langword="null"/>, matching the imported-rows endpoint.
+    /// file — three requests in total (column metadata, presigned URL, download), regardless of
+    /// row count. Prefer this over <see cref="StreamImportedRowsAsync(int, int, CancellationToken)"/>
+    /// for large imports, where per-page requests dominate the import time. Rows are keyed by
+    /// template column key and empty cells are returned as <see langword="null"/>, identical to
+    /// the imported-rows endpoint.
     /// </summary>
     /// <param name="embedId">The id of the embed session.</param>
     /// <param name="rowFilter">Which rows the file should contain. Defaults to all rows.</param>
@@ -111,9 +123,10 @@ public interface IOneSchemaApiClient
 
     /// <summary>
     /// Streams all imported rows for an embed session from the imported CSV file, with each record
-    /// deserialized into <typeparamref name="TRecord"/> — two requests in total, regardless of row
-    /// count. Prefer this over <see cref="StreamImportedRowsAsync{TRecord}(int, int, CancellationToken)"/>
-    /// for large imports, where per-page requests dominate the import time.
+    /// deserialized into <typeparamref name="TRecord"/> — three requests in total (column metadata,
+    /// presigned URL, download), regardless of row count. Prefer this over
+    /// <see cref="StreamImportedRowsAsync{TRecord}(int, int, CancellationToken)"/> for large
+    /// imports, where per-page requests dominate the import time.
     /// </summary>
     /// <typeparam name="TRecord">
     /// A class whose properties map to the Column Keys of the Template's columns.

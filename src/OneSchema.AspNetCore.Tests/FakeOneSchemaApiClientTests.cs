@@ -133,6 +133,20 @@ public class FakeOneSchemaApiClientTests
     }
 
     [Test]
+    public async Task Get_embed_synthesizes_from_seeded_rows()
+    {
+        var fake = new FakeOneSchemaApiClient();
+        fake.SetRows(7, Rows(3));
+
+        var embed = await fake.GetEmbedAsync(7);
+
+        await Assert.That(embed.TemplateKey).IsEqualTo("test_template");
+        await Assert.That(embed.Status).IsEqualTo("imported");
+        await Assert.That(embed.ImportedRowCount).IsEqualTo(3);
+        await Assert.That(embed.Columns!.Select(x => x.TemplateColumnKey)).IsEquivalentTo(["name"]);
+    }
+
+    [Test]
     public async Task File_url_is_synthesized_per_embed()
     {
         var fake = new FakeOneSchemaApiClient();

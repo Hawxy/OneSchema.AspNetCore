@@ -238,7 +238,7 @@ public class OneSchemaApiClientTests
     [Test]
     public async Task Streaming_file_rows_downloads_the_presigned_url_and_parses_the_csv()
     {
-        var stub = new StubHttpMessageHandler(_ => JsonResponse("""{"url":"https://bucket.s3.test/file.csv"}"""));
+        var stub = FileStreamingStub();
         var client = CreateClient(stub);
 
         Uri? downloadedUrl = null;
@@ -250,8 +250,9 @@ public class OneSchemaApiClientTests
 
         var records = await client.StreamImportedFileRowsAsync(123).ToListAsync();
 
-        // Exactly one API request: the URL lookup. The file itself comes from the presigned host.
-        await Assert.That(stub.Requests).Count().IsEqualTo(1);
+        // Exactly two API requests: column metadata and the URL lookup. The file itself comes
+        // from the presigned host.
+        await Assert.That(stub.Requests).Count().IsEqualTo(2);
         await Assert.That(downloadedUrl!.ToString()).IsEqualTo("https://bucket.s3.test/file.csv");
         await Assert.That(records).Count().IsEqualTo(2);
         await Assert.That(records[0]["first_name"]).IsEqualTo("Jane");
@@ -259,9 +260,28 @@ public class OneSchemaApiClientTests
     }
 
     [Test]
+    public async Task Streaming_file_rows_remaps_display_name_headers_to_template_keys()
+    {
+        // The imported file's headers are template column display names ("First Name"), while
+        // rows must come back keyed by template column keys ("first_name") for parity with the
+        // imported-rows endpoint.
+        var stub = FileStreamingStub();
+        var client = CreateClient(stub);
+        client.FileStreamProvider = (_, _) =>
+            Task.FromResult<Stream>(new MemoryStream("First Name,Email\nJane,jane@example.com\n"u8.ToArray()));
+
+        var records = await client.StreamImportedFileRowsAsync(123).ToListAsync();
+
+        var metadataRequest = stub.Requests.Single(r => r.RequestUri!.AbsolutePath.EndsWith("/imported-rows"));
+        await Assert.That(metadataRequest.RequestUri!.Query).IsEqualTo("?start_row=0&count=1");
+        await Assert.That(records[0].Keys).IsEquivalentTo(["first_name", "email"]);
+        await Assert.That(records[0]["first_name"]).IsEqualTo("Jane");
+    }
+
+    [Test]
     public async Task Streaming_file_rows_generic_yields_typed_records()
     {
-        var stub = new StubHttpMessageHandler(_ => JsonResponse("""{"url":"https://bucket.s3.test/file.csv"}"""));
+        var stub = FileStreamingStub();
         var client = CreateClient(stub);
         client.FileStreamProvider = (_, _) =>
             Task.FromResult<Stream>(new MemoryStream("first_name,last_name,email\nJane,Doe,jane@example.com\n"u8.ToArray()));
@@ -273,6 +293,32 @@ public class OneSchemaApiClientTests
         await Assert.That(records[0].LastName).IsEqualTo("Doe");
         await Assert.That(records[0].Email).IsEqualTo("jane@example.com");
     }
+
+    [Test]
+    public async Task Get_embed_targets_expected_uri_and_parses_the_response()
+    {
+        var stub = new StubHttpMessageHandler(_ => JsonResponse(
+            """
+            {"id":123,"template_key":"contacts","status":"imported","imported_row_count":42,
+             "columns":[{"id":1,"name":"name","template_column_key":"first_name","is_custom":false}]}
+            """));
+        var client = CreateClient(stub);
+
+        var embed = await client.GetEmbedAsync(123);
+
+        await Assert.That(stub.Requests[0].RequestUri!.ToString()).IsEqualTo("https://api.oneschema.co/v1/embeds/123");
+        await Assert.That(embed.TemplateKey).IsEqualTo("contacts");
+        await Assert.That(embed.Status).IsEqualTo("imported");
+        await Assert.That(embed.ImportedRowCount).IsEqualTo(42);
+        await Assert.That(embed.Columns![0].TemplateColumnKey).IsEqualTo("first_name");
+    }
+
+    // Routes the two API calls file streaming makes: column metadata (display name → key mapping
+    // for First Name/Email) and the presigned URL lookup.
+    private static StubHttpMessageHandler FileStreamingStub()
+        => new(request => request.RequestUri!.AbsolutePath.EndsWith("/imported-rows")
+            ? JsonResponse(BuildPayload([]))
+            : JsonResponse("""{"url":"https://bucket.s3.test/file.csv"}"""));
 
     private static OneSchemaApiClient CreateClient(StubHttpMessageHandler stub)
         => new(new HttpClient(stub) { BaseAddress = OneSchemaApiOptions.UnitedStatesBaseAddress });

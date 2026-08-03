@@ -261,8 +261,8 @@ can be chained, e.g. `.AddStandardResilienceHandler()`.
 ### Streaming the Imported File
 
 For very large imports, paging the rows endpoint means one API request per page. The
-imported-file variants instead make two requests in total — one for a presigned URL (valid for
-15 minutes), one to download the CSV — and stream rows out of the file as it parses:
+imported-file variants instead make a fixed three requests — column metadata, a presigned URL
+(valid for 15 minutes), and the CSV download — and stream rows out of the file as it parses:
 
 ```csharp
 await foreach (var contact in client.StreamImportedFileRowsAsync<ContactRow>(embedId))
@@ -275,9 +275,12 @@ var url = await client.GetImportedFileUrlAsync(embedId, ImportedFileRowFilter.Cl
 ```
 
 Rows come back identical to the imported-rows endpoint: one record per row keyed by template
-column key, with empty cells as `null`. The presigned file is downloaded without the API key
-header. `ImportedFileRowFilter` selects all rows (default), only clean rows, or only rows with
-validation errors. CSV parsing is backed by [Sep](https://github.com/nietras/Sep).
+column key, with empty cells as `null`. The file's raw headers are template column *display
+names* — the streaming variants remap them to template column keys via the column metadata, so
+only raw `GetImportedFileUrlAsync` downloads see display-name headers. The presigned file is
+downloaded without the API key header. `ImportedFileRowFilter` selects all rows (default), only
+clean rows, or only rows with validation errors. CSV parsing is backed by
+[Sep](https://github.com/nietras/Sep).
 
 ## Importing Rows with Handlers
 
@@ -339,7 +342,7 @@ large imports in the background (job persistence, queues, progress streaming) is
 application's responsibility; the handler seam composes with whichever scheduler or bus you
 already use.
 
-By default a handler streams the imported CSV file — two requests in total, regardless of row
+By default a handler streams the imported CSV file — a fixed three requests, regardless of row
 count. Handlers can switch back to paging the imported-rows endpoint by overriding the row
 source:
 

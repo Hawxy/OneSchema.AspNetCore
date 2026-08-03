@@ -20,15 +20,18 @@ namespace OneSchema.AspNetCore.Client;
 
 /// <summary>
 /// Streams the CSV file behind an embed's imported-file URL, backed by
-/// <a href="https://github.com/nietras/Sep">Sep</a>. The first record is the header (template
-/// column keys); every subsequent record is yielded as a column/value dictionary. Empty cells and
-/// missing trailing fields are returned as <see langword="null"/>, matching how the imported-rows
-/// endpoint represents blank values. Blank lines are skipped.
+/// <a href="https://github.com/nietras/Sep">Sep</a>. The first record is the header; each header
+/// is renamed via <c>headerMap</c> when a mapping exists (the file uses template column display
+/// names, while rows are keyed by template column keys). Every subsequent record is yielded as a
+/// column/value dictionary. Empty cells and missing trailing fields are returned as
+/// <see langword="null"/>, matching how the imported-rows endpoint represents blank values.
+/// Blank lines are skipped.
 /// </summary>
 internal static class ImportedCsvParser
 {
     public static async IAsyncEnumerable<Dictionary<string, string?>> ParseAsync(
         Stream stream,
+        IReadOnlyDictionary<string, string>? headerMap = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         // StreamReader defaults detect and strip a UTF-8 BOM.
@@ -41,6 +44,14 @@ internal static class ImportedCsvParser
             .FromAsync(textReader, cancellationToken);
 
         var headers = reader.Header.ColNames.ToArray();
+        if (headerMap is not null)
+        {
+            for (var i = 0; i < headers.Length; i++)
+            {
+                if (headerMap.TryGetValue(headers[i], out var mapped))
+                    headers[i] = mapped;
+            }
+        }
 
         await foreach (var row in reader)
         {

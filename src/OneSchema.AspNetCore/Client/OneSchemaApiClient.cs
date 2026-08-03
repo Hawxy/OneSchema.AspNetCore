@@ -80,6 +80,14 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
     }
 
     /// <inheritdoc />
+    public async Task<EmbedDetail> GetEmbedAsync(int embedId, CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.GetAsync($"v1/embeds/{embedId}", cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<EmbedDetail>(SerializerOptions, cancellationToken))!;
+    }
+
+    /// <inheritdoc />
     public async Task<Uri> GetImportedFileUrlAsync(
         int embedId,
         ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
@@ -97,12 +105,13 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
         ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        var headerMap = await GetFileHeaderMapAsync(embedId, cancellationToken);
         var fileUrl = await GetImportedFileUrlAsync(embedId, rowFilter, cancellationToken);
 
         if (FileStreamProvider is not null)
         {
             await using var fileStream = await FileStreamProvider(fileUrl, cancellationToken);
-            await foreach (var row in ImportedCsvParser.ParseAsync(fileStream, cancellationToken))
+            await foreach (var row in ImportedCsvParser.ParseAsync(fileStream, headerMap, cancellationToken))
                 yield return row;
             yield break;
         }
@@ -112,8 +121,26 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
 
-        await foreach (var row in ImportedCsvParser.ParseAsync(stream, cancellationToken))
+        await foreach (var row in ImportedCsvParser.ParseAsync(stream, headerMap, cancellationToken))
             yield return row;
+    }
+
+    // The imported file's headers are template column NAMES (display labels) while records from
+    // the imported-rows endpoint are keyed by template column KEYS. One metadata page provides the
+    // name→key mapping, keeping file-sourced rows identical to imported-rows records.
+    private async Task<Dictionary<string, string>> GetFileHeaderMapAsync(int embedId, CancellationToken cancellationToken)
+    {
+        var metadata = await GetImportedRowsAsync(embedId, startRow: 0, count: 1, cancellationToken);
+
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var column in metadata.Columns)
+        {
+            map.TryAdd(column.TemplateColumnName, column.TemplateColumnKey);
+            // Headers already equal to a key (or templates whose name matches the key) map to themselves.
+            map.TryAdd(column.TemplateColumnKey, column.TemplateColumnKey);
+        }
+
+        return map;
     }
 
     /// <inheritdoc />
