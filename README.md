@@ -339,15 +339,15 @@ large imports in the background (job persistence, queues, progress streaming) is
 application's responsibility; the handler seam composes with whichever scheduler or bus you
 already use.
 
-By default a handler pages the imported-rows endpoint at `BatchSize` rows per request.
-Handlers expecting large imports can switch to the imported file — two requests in total —
-by overriding the row source:
+By default a handler streams the imported CSV file — two requests in total, regardless of row
+count. Handlers can switch back to paging the imported-rows endpoint by overriding the row
+source:
 
 ```csharp
 protected override IAsyncEnumerable<ContactRow> StreamRowsAsync(
     OneSchemaImportContext context, CancellationToken cancellationToken)
-    => context.Client.StreamImportedFileRowsAsync<ContactRow>(
-        context.EmbedId, cancellationToken: cancellationToken);
+    => context.Client.StreamImportedRowsAsync<ContactRow>(
+        context.EmbedId, BatchSize, cancellationToken);
 ```
 
 ## Testing with FakeOneSchemaApiClient

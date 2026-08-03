@@ -61,8 +61,7 @@ public abstract class OneSchemaImportHandler<TRow> : IOneSchemaImportHandler
     public abstract string TemplateKey { get; }
 
     /// <summary>
-    /// Number of rows buffered per <see cref="ProcessBatchAsync"/> call. Also used as the
-    /// API client's page size. Defaults to 1000.
+    /// Number of rows buffered per <see cref="ProcessBatchAsync"/> call. Defaults to 1000.
     /// </summary>
     protected virtual int BatchSize => 1000;
 
@@ -83,20 +82,20 @@ public abstract class OneSchemaImportHandler<TRow> : IOneSchemaImportHandler
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// The row source for the import. Defaults to paging the imported-rows endpoint at
-    /// <see cref="BatchSize"/> rows per request. Override to stream the imported CSV file instead —
-    /// two requests in total, which is significantly faster for large imports:
+    /// The row source for the import. Defaults to streaming the imported CSV file — two requests
+    /// in total, regardless of row count. Override to page the imported-rows endpoint instead,
+    /// e.g. when the presigned file host is unreachable from the importing environment:
     /// <code>
     /// protected override IAsyncEnumerable&lt;ContactRow&gt; StreamRowsAsync(
     ///     OneSchemaImportContext context, CancellationToken cancellationToken)
-    ///     =&gt; context.Client.StreamImportedFileRowsAsync&lt;ContactRow&gt;(
-    ///         context.EmbedId, cancellationToken: cancellationToken);
+    ///     =&gt; context.Client.StreamImportedRowsAsync&lt;ContactRow&gt;(
+    ///         context.EmbedId, BatchSize, cancellationToken);
     /// </code>
     /// </summary>
     protected virtual IAsyncEnumerable<TRow> StreamRowsAsync(
         OneSchemaImportContext context,
         CancellationToken cancellationToken)
-        => context.Client.StreamImportedRowsAsync<TRow>(context.EmbedId, BatchSize, cancellationToken);
+        => context.Client.StreamImportedFileRowsAsync<TRow>(context.EmbedId, cancellationToken: cancellationToken);
 
     /// <summary>
     /// Runs the stream → prepare → batch → aggregate loop. Override to wrap the whole import in a
