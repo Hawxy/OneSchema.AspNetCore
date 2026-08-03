@@ -121,6 +121,27 @@ public class FakeOneSchemaApiClientTests
         }).Throws<OperationCanceledException>();
     }
 
+    [Test]
+    public async Task File_rows_serve_the_seeded_rows()
+    {
+        var fake = new FakeOneSchemaApiClient();
+        fake.SetRows(1, Rows(3));
+
+        var records = await fake.StreamImportedFileRowsAsync(1).ToListAsync();
+
+        await Assert.That(records.Select(x => x["name"]!)).IsEquivalentTo(["n0", "n1", "n2"]);
+    }
+
+    [Test]
+    public async Task File_url_is_synthesized_per_embed()
+    {
+        var fake = new FakeOneSchemaApiClient();
+
+        var url = await fake.GetImportedFileUrlAsync(42);
+
+        await Assert.That(url.ToString()).Contains("/embeds/42/");
+    }
+
     private static Dictionary<string, string?>[] Rows(int count)
         => Enumerable.Range(0, count)
             .Select(i => new Dictionary<string, string?> { ["name"] = $"n{i}" })

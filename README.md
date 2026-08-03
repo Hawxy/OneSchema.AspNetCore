@@ -212,9 +212,10 @@ For a custom response shape, inject the `OneSchemaJwtContext` singleton and call
 
 ## OneSchema API Client
 
-The library includes a typed client for the OneSchema REST API, currently wrapping the
-[Get Imported Rows](https://docs.oneschema.co/reference/get-imported-rows-for-embed) endpoint.
-Register it with your API key from the OneSchema dashboard:
+The library includes a typed client for the OneSchema REST API, wrapping the
+[Get Imported Rows](https://docs.oneschema.co/reference/get-imported-rows-for-embed) and
+[Get Imported File URL](https://docs.oneschema.co/reference/get-imported-file-url-for-an-embed)
+endpoints. Register it with your API key from the OneSchema dashboard:
 
 ```csharp
 using OneSchema.AspNetCore.Client;
@@ -256,6 +257,27 @@ await foreach (var contact in client.StreamImportedRowsAsync<ContactRow>(embedId
 Non-success responses throw `HttpRequestException` with the `StatusCode` populated.
 `AddOneSchemaApiClient` returns an `IHttpClientBuilder`, so resilience or custom handlers
 can be chained, e.g. `.AddStandardResilienceHandler()`.
+
+### Streaming the Imported File
+
+For very large imports, paging the rows endpoint means one API request per page. The
+imported-file variants instead make two requests in total — one for a presigned URL (valid for
+15 minutes), one to download the CSV — and stream rows out of the file as it parses:
+
+```csharp
+await foreach (var contact in client.StreamImportedFileRowsAsync<ContactRow>(embedId))
+{
+    // process each row
+}
+
+// Or fetch the URL alone and handle the download yourself (e.g. save to a temp file first):
+var url = await client.GetImportedFileUrlAsync(embedId, ImportedFileRowFilter.Clean);
+```
+
+Rows come back identical to the imported-rows endpoint: one record per row keyed by template
+column key, with empty cells as `null`. The presigned file is downloaded without the API key
+header. `ImportedFileRowFilter` selects all rows (default), only clean rows, or only rows with
+validation errors. CSV parsing is backed by [Sep](https://github.com/nietras/Sep).
 
 ## Importing Rows with Handlers
 
@@ -316,6 +338,17 @@ successful batch — useful for persisting progress that a status endpoint can r
 large imports in the background (job persistence, queues, progress streaming) is the host
 application's responsibility; the handler seam composes with whichever scheduler or bus you
 already use.
+
+By default a handler pages the imported-rows endpoint at `BatchSize` rows per request.
+Handlers expecting large imports can switch to the imported file — two requests in total —
+by overriding the row source:
+
+```csharp
+protected override IAsyncEnumerable<ContactRow> StreamRowsAsync(
+    OneSchemaImportContext context, CancellationToken cancellationToken)
+    => context.Client.StreamImportedFileRowsAsync<ContactRow>(
+        context.EmbedId, cancellationToken: cancellationToken);
+```
 
 ## Testing with FakeOneSchemaApiClient
 

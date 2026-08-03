@@ -142,6 +142,38 @@ public sealed class FakeOneSchemaApiClient : IOneSchemaApiClient
         return StreamCoreAsync(embedId, pageSize, Deserialize<TRecord>, cancellationToken);
     }
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// The returned URL is synthetic — download it via
+    /// <see cref="StreamImportedFileRowsAsync(int, ImportedFileRowFilter, CancellationToken)"/>,
+    /// which serves the seeded rows directly.
+    /// </remarks>
+    public Task<Uri> GetImportedFileUrlAsync(
+        int embedId,
+        ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(new Uri($"https://fake.oneschema.test/embeds/{embedId}/imported-file.csv?row_filter={rowFilter}"));
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Serves the seeded rows; <paramref name="rowFilter"/> is ignored, as seeded rows carry no error state.</remarks>
+    public IAsyncEnumerable<Dictionary<string, string?>> StreamImportedFileRowsAsync(
+        int embedId,
+        ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        CancellationToken cancellationToken = default)
+        => StreamImportedRowsAsync(embedId, cancellationToken: cancellationToken);
+
+    /// <inheritdoc />
+    /// <remarks>Serves the seeded rows; <paramref name="rowFilter"/> is ignored, as seeded rows carry no error state.</remarks>
+    public IAsyncEnumerable<TRecord> StreamImportedFileRowsAsync<TRecord>(
+        int embedId,
+        ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        CancellationToken cancellationToken = default)
+        where TRecord : class
+        => StreamImportedRowsAsync<TRecord>(embedId, cancellationToken: cancellationToken);
+
     private async IAsyncEnumerable<TRecord> StreamCoreAsync<TRecord>(
         int embedId,
         int pageSize,

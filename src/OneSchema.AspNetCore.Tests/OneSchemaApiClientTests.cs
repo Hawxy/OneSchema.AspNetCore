@@ -209,6 +209,71 @@ public class OneSchemaApiClientTests
         await Assert.That(stub.Requests).Count().IsEqualTo(1);
     }
 
+    [Test]
+    public async Task Imported_file_url_request_targets_expected_uri_and_parses_response()
+    {
+        var stub = new StubHttpMessageHandler(_ => JsonResponse("""{"url":"https://bucket.s3.test/file.csv?sig=abc"}"""));
+        var client = CreateClient(stub);
+
+        var url = await client.GetImportedFileUrlAsync(123);
+
+        await Assert.That(stub.Requests[0].RequestUri!.ToString())
+            .IsEqualTo("https://api.oneschema.co/v1/embeds/123/imported-file-url?row_filter=all");
+        await Assert.That(url.ToString()).IsEqualTo("https://bucket.s3.test/file.csv?sig=abc");
+    }
+
+    [Test]
+    public async Task Imported_file_url_passes_the_row_filter()
+    {
+        var stub = new StubHttpMessageHandler(_ => JsonResponse("""{"url":"https://bucket.s3.test/file.csv"}"""));
+        var client = CreateClient(stub);
+
+        await client.GetImportedFileUrlAsync(123, ImportedFileRowFilter.Clean);
+        await client.GetImportedFileUrlAsync(123, ImportedFileRowFilter.Errors);
+
+        await Assert.That(stub.Requests[0].RequestUri!.Query).IsEqualTo("?row_filter=clean");
+        await Assert.That(stub.Requests[1].RequestUri!.Query).IsEqualTo("?row_filter=errors");
+    }
+
+    [Test]
+    public async Task Streaming_file_rows_downloads_the_presigned_url_and_parses_the_csv()
+    {
+        var stub = new StubHttpMessageHandler(_ => JsonResponse("""{"url":"https://bucket.s3.test/file.csv"}"""));
+        var client = CreateClient(stub);
+
+        Uri? downloadedUrl = null;
+        client.FileStreamProvider = (url, _) =>
+        {
+            downloadedUrl = url;
+            return Task.FromResult<Stream>(new MemoryStream("first_name,email\nJane,jane@example.com\nBob,\n"u8.ToArray()));
+        };
+
+        var records = await client.StreamImportedFileRowsAsync(123).ToListAsync();
+
+        // Exactly one API request: the URL lookup. The file itself comes from the presigned host.
+        await Assert.That(stub.Requests).Count().IsEqualTo(1);
+        await Assert.That(downloadedUrl!.ToString()).IsEqualTo("https://bucket.s3.test/file.csv");
+        await Assert.That(records).Count().IsEqualTo(2);
+        await Assert.That(records[0]["first_name"]).IsEqualTo("Jane");
+        await Assert.That(records[1]["email"]).IsNull();
+    }
+
+    [Test]
+    public async Task Streaming_file_rows_generic_yields_typed_records()
+    {
+        var stub = new StubHttpMessageHandler(_ => JsonResponse("""{"url":"https://bucket.s3.test/file.csv"}"""));
+        var client = CreateClient(stub);
+        client.FileStreamProvider = (_, _) =>
+            Task.FromResult<Stream>(new MemoryStream("first_name,last_name,email\nJane,Doe,jane@example.com\n"u8.ToArray()));
+
+        var records = await client.StreamImportedFileRowsAsync<ContactRow>(123).ToListAsync();
+
+        await Assert.That(records).Count().IsEqualTo(1);
+        await Assert.That(records[0].FirstName).IsEqualTo("Jane");
+        await Assert.That(records[0].LastName).IsEqualTo("Doe");
+        await Assert.That(records[0].Email).IsEqualTo("jane@example.com");
+    }
+
     private static OneSchemaApiClient CreateClient(StubHttpMessageHandler stub)
         => new(new HttpClient(stub) { BaseAddress = OneSchemaApiOptions.UnitedStatesBaseAddress });
 

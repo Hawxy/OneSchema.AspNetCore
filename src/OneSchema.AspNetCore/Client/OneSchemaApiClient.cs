@@ -30,6 +30,17 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
     // models behave identically to Row<TValues> models used by validation hooks.
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
+    // Presigned file URLs point at a different host and must NOT be requested through the typed
+    // client, whose default headers carry the X-API-KEY. Shared across instances; the pooled
+    // connection lifetime keeps DNS fresh.
+    private static readonly HttpClient FileDownloadClient = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+    });
+
+    // Test seam: substitutes the presigned-URL download so streaming can be tested without HTTP.
+    internal Func<Uri, CancellationToken, Task<Stream>>? FileStreamProvider { get; set; }
+
     /// <inheritdoc />
     public Task<ImportedRowsResponse> GetImportedRowsAsync(
         int embedId,
@@ -66,6 +77,56 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
         return StreamCoreAsync<ImportedRowsResponse<TRecord>, TRecord>(
             embedId, pageSize, static response => response.Records, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<Uri> GetImportedFileUrlAsync(
+        int embedId,
+        ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.GetAsync(BuildImportedFileUrlUri(embedId, rowFilter), cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var payload = await response.Content.ReadFromJsonAsync<ImportedFileUrlResponse>(SerializerOptions, cancellationToken);
+        return new Uri(payload!.Url);
+    }
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<Dictionary<string, string?>> StreamImportedFileRowsAsync(
+        int embedId,
+        ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var fileUrl = await GetImportedFileUrlAsync(embedId, rowFilter, cancellationToken);
+
+        if (FileStreamProvider is not null)
+        {
+            await using var fileStream = await FileStreamProvider(fileUrl, cancellationToken);
+            await foreach (var row in ImportedCsvParser.ParseAsync(fileStream, cancellationToken))
+                yield return row;
+            yield break;
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, fileUrl);
+        using var response = await FileDownloadClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+
+        await foreach (var row in ImportedCsvParser.ParseAsync(stream, cancellationToken))
+            yield return row;
+    }
+
+    /// <inheritdoc />
+    public async IAsyncEnumerable<TRecord> StreamImportedFileRowsAsync<TRecord>(
+        int embedId,
+        ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default) where TRecord : class
+    {
+        await foreach (var row in StreamImportedFileRowsAsync(embedId, rowFilter, cancellationToken))
+        {
+            yield return JsonSerializer.Deserialize<TRecord>(
+                JsonSerializer.SerializeToUtf8Bytes(row, SerializerOptions), SerializerOptions)!;
+        }
     }
 
     private async Task<TResponse> GetImportedRowsCoreAsync<TResponse>(
@@ -111,5 +172,18 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
             query = query.Add("count", count.Value.ToString(CultureInfo.InvariantCulture));
 
         return $"v1/embeds/{embedId}/imported-rows{query.ToUriComponent()}";
+    }
+
+    private static string BuildImportedFileUrlUri(int embedId, ImportedFileRowFilter rowFilter)
+    {
+        var filter = rowFilter switch
+        {
+            ImportedFileRowFilter.All => "all",
+            ImportedFileRowFilter.Clean => "clean",
+            ImportedFileRowFilter.Errors => "errors",
+            _ => throw new ArgumentOutOfRangeException(nameof(rowFilter), rowFilter, null),
+        };
+
+        return $"v1/embeds/{embedId}/imported-file-url?row_filter={filter}";
     }
 }

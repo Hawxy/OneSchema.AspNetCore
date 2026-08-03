@@ -83,6 +83,22 @@ public abstract class OneSchemaImportHandler<TRow> : IOneSchemaImportHandler
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// The row source for the import. Defaults to paging the imported-rows endpoint at
+    /// <see cref="BatchSize"/> rows per request. Override to stream the imported CSV file instead —
+    /// two requests in total, which is significantly faster for large imports:
+    /// <code>
+    /// protected override IAsyncEnumerable&lt;ContactRow&gt; StreamRowsAsync(
+    ///     OneSchemaImportContext context, CancellationToken cancellationToken)
+    ///     =&gt; context.Client.StreamImportedFileRowsAsync&lt;ContactRow&gt;(
+    ///         context.EmbedId, cancellationToken: cancellationToken);
+    /// </code>
+    /// </summary>
+    protected virtual IAsyncEnumerable<TRow> StreamRowsAsync(
+        OneSchemaImportContext context,
+        CancellationToken cancellationToken)
+        => context.Client.StreamImportedRowsAsync<TRow>(context.EmbedId, BatchSize, cancellationToken);
+
+    /// <summary>
     /// Runs the stream → prepare → batch → aggregate loop. Override to wrap the whole import in a
     /// unit of work (e.g. a database transaction) around the <see langword="base"/> call —
     /// per-batch writes remain visible inside the open transaction, and disposing it on an
@@ -112,7 +128,7 @@ public abstract class OneSchemaImportHandler<TRow> : IOneSchemaImportHandler
                     cancellationToken);
         }
 
-        await foreach (var row in context.Client.StreamImportedRowsAsync<TRow>(context.EmbedId, BatchSize, cancellationToken))
+        await foreach (var row in StreamRowsAsync(context, cancellationToken))
         {
             var prepared = PrepareRow(row);
             if (prepared is null)

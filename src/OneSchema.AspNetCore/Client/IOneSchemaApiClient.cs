@@ -80,4 +80,50 @@ public interface IOneSchemaApiClient
         int embedId,
         int pageSize = 1000,
         CancellationToken cancellationToken = default) where TRecord : class;
+
+    /// <summary>
+    /// Gets a presigned URL for the imported CSV file of an embed session. The URL is valid for
+    /// 15 minutes and must be downloaded without the OneSchema API key.
+    /// Throws <see cref="HttpRequestException"/> if the API returns a non-success status code.
+    /// </summary>
+    /// <param name="embedId">The id of the embed session.</param>
+    /// <param name="rowFilter">Which rows the file should contain. Defaults to all rows.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
+    Task<Uri> GetImportedFileUrlAsync(
+        int embedId,
+        ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Streams all imported rows for an embed session by downloading and parsing the imported CSV
+    /// file — two requests in total, regardless of row count. Prefer this over
+    /// <see cref="StreamImportedRowsAsync(int, int, CancellationToken)"/> for large imports, where
+    /// per-page requests dominate the import time. Empty cells are returned as
+    /// <see langword="null"/>, matching the imported-rows endpoint.
+    /// </summary>
+    /// <param name="embedId">The id of the embed session.</param>
+    /// <param name="rowFilter">Which rows the file should contain. Defaults to all rows.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
+    IAsyncEnumerable<Dictionary<string, string?>> StreamImportedFileRowsAsync(
+        int embedId,
+        ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Streams all imported rows for an embed session from the imported CSV file, with each record
+    /// deserialized into <typeparamref name="TRecord"/> — two requests in total, regardless of row
+    /// count. Prefer this over <see cref="StreamImportedRowsAsync{TRecord}(int, int, CancellationToken)"/>
+    /// for large imports, where per-page requests dominate the import time.
+    /// </summary>
+    /// <typeparam name="TRecord">
+    /// A class whose properties map to the Column Keys of the Template's columns.
+    /// Use <see cref="System.Text.Json.Serialization.JsonPropertyNameAttribute"/> to control the mapping.
+    /// </typeparam>
+    /// <param name="embedId">The id of the embed session.</param>
+    /// <param name="rowFilter">Which rows the file should contain. Defaults to all rows.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
+    IAsyncEnumerable<TRecord> StreamImportedFileRowsAsync<TRecord>(
+        int embedId,
+        ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        CancellationToken cancellationToken = default) where TRecord : class;
 }

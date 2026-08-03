@@ -1,0 +1,70 @@
+/*
+   Copyright 2026 Hawxy (JT)
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+ */
+using System.Runtime.CompilerServices;
+using nietras.SeparatedValues;
+
+namespace OneSchema.AspNetCore.Client;
+
+/// <summary>
+/// Streams the CSV file behind an embed's imported-file URL, backed by
+/// <a href="https://github.com/nietras/Sep">Sep</a>. The first record is the header (template
+/// column keys); every subsequent record is yielded as a column/value dictionary. Empty cells and
+/// missing trailing fields are returned as <see langword="null"/>, matching how the imported-rows
+/// endpoint represents blank values. Blank lines are skipped.
+/// </summary>
+internal static class ImportedCsvParser
+{
+    public static async IAsyncEnumerable<Dictionary<string, string?>> ParseAsync(
+        Stream stream,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        // StreamReader defaults detect and strip a UTF-8 BOM.
+        using var textReader = new StreamReader(stream);
+
+        // Fixed comma (no separator sniffing), unescaped values, and no column-count enforcement —
+        // rows shorter than the header pad with nulls below.
+        using var reader = await Sep
+            .Reader(static o => o with { Sep = new Sep(','), Unescape = true, DisableColCountCheck = true })
+            .FromAsync(textReader, cancellationToken);
+
+        var headers = reader.Header.ColNames.ToArray();
+
+        await foreach (var row in reader)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var parsed = ToRow(row, headers);
+            if (parsed is not null)
+                yield return parsed;
+        }
+    }
+
+    private static Dictionary<string, string?>? ToRow(SepReader.Row row, string[] headers)
+    {
+        // A blank line parses as a single empty column.
+        if (row.ColCount == 1 && row[0].Span.IsEmpty)
+            return null;
+
+        var result = new Dictionary<string, string?>(headers.Length);
+        for (var i = 0; i < headers.Length; i++)
+        {
+            var value = i < row.ColCount ? row[i].ToString() : string.Empty;
+            result[headers[i]] = value.Length == 0 ? null : value;
+        }
+
+        return result;
+    }
+}
