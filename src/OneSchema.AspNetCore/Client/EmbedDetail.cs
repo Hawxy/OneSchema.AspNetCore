@@ -46,6 +46,10 @@ public sealed class EmbedDetail
     [JsonPropertyName("user_jwt")]
     public string? UserJwt { get; set; }
 
+    /// <summary>Whether the session has finished importing (<see cref="Status"/> is <c>"imported"</c>).</summary>
+    [JsonIgnore]
+    public bool IsImported => string.Equals(Status, "imported", StringComparison.Ordinal);
+
     /// <summary>The columns of the embed session.</summary>
     [JsonPropertyName("columns")]
     public EmbedColumn[]? Columns { get; set; }

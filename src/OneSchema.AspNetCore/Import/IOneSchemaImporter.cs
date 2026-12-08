@@ -23,21 +23,24 @@ namespace OneSchema.AspNetCore.Import;
 public interface IOneSchemaImporter
 {
     /// <summary>
-    /// Whether a handler is registered for <paramref name="templateKey"/> (ordinal match).
+    /// Whether a handler is registered for <paramref name="templateKey"/>.
     /// </summary>
     bool SupportsTemplate(string templateKey);
 
     /// <summary>
-    /// Imports every row of the given embed session using the handler registered for
-    /// <paramref name="templateKey"/>.
+    /// Imports the rows of the embed session <paramref name="embedId"/> with the handler registered
+    /// for <paramref name="templateKey"/>.
     /// </summary>
+    /// <param name="templateKey">The template key the embed session was opened for.</param>
+    /// <param name="embedId">The id of the embed session.</param>
+    /// <param name="options">Where to resume from and where to report progress. Optional.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
     /// <exception cref="InvalidOperationException">
-    /// No handler — or more than one — is registered for <paramref name="templateKey"/>.
-    /// Guard with <see cref="SupportsTemplate"/>.
+    /// No handler, or more than one, is registered for <paramref name="templateKey"/>.
     /// </exception>
     Task<OneSchemaImportProgress> ImportAsync(
         string templateKey,
         int embedId,
-        OneSchemaImportProgressCallback? onBatchCompleted = null,
+        OneSchemaImportOptions? options = null,
         CancellationToken cancellationToken = default);
 }

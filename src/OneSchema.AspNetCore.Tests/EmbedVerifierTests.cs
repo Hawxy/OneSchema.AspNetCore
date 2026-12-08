@@ -14,9 +14,11 @@ public class EmbedVerifierTests
     {
         var verifier = Verifier(Embed("contacts", TestConstants.GenerateValidJwt("user-9")));
 
-        var identity = await verifier.VerifyAsync(EmbedId, "contacts");
+        var verified = await verifier.VerifyAsync(EmbedId, "contacts");
 
-        await Assert.That(identity?.FindFirst("user_id")?.Value).IsEqualTo("user-9");
+        await Assert.That(verified?.UserId).IsEqualTo("user-9");
+
+        await Assert.That(verified!.Embed.Id).IsEqualTo(EmbedId);
     }
 
     public static IEnumerable<Func<(string Case, EmbedDetail? Embed)>> UnverifiedSessions()
@@ -33,9 +35,9 @@ public class EmbedVerifierTests
     {
         var verifier = Verifier(embed);
 
-        var identity = await verifier.VerifyAsync(EmbedId, "contacts");
+        var verified = await verifier.VerifyAsync(EmbedId, "contacts");
 
-        await Assert.That(identity).IsNull().Because(@case);
+        await Assert.That(verified).IsNull().Because(@case);
     }
 
     private static EmbedDetail Embed(string templateKey, string? userJwt)

@@ -37,6 +37,10 @@ public class OneSchemaJwtContext
     /// </summary>
     /// <param name="userId">The user identifier to embed in the <c>user_id</c> claim.</param>
     /// <param name="additionalClaims">Additional claims to sign into the token. The dictionary is not modified.</param>
+    /// <remarks>
+    /// The token expires after <see cref="OneSchemaJwtOptions.EmbedTokenLifetime"/> and carries a
+    /// unique <c>jti</c> unless <paramref name="additionalClaims"/> supplies one.
+    /// </remarks>
     /// <returns>A compact-serialized JWT string.</returns>
     /// <exception cref="InvalidOperationException">The client id or client secret is not set.</exception>
     public string GenerateEmbedToken(string userId, IDictionary<string, object>? additionalClaims = null)
@@ -45,7 +49,10 @@ public class OneSchemaJwtContext
             ? new Dictionary<string, object>()
             : new Dictionary<string, object>(additionalClaims);
 
-        claims.Add("user_id", userId);
+        claims.Add(OneSchemaClaimTypes.UserId, userId);
+
+        // A unique id per token, which OneSchema counts session limits by when they are enabled.
+        claims.TryAdd(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString());
 
         var descriptor = new SecurityTokenDescriptor
         {
@@ -53,7 +60,7 @@ public class OneSchemaJwtContext
             Claims = claims,
             SigningCredentials = _keys.Value.Signing,
             IssuedAt = DateTime.UtcNow,
-            Expires = DateTime.UtcNow.AddHours(6)
+            Expires = DateTime.UtcNow.Add(_options.EmbedTokenLifetime)
         };
 
         return _tokenHandler.CreateToken(descriptor);

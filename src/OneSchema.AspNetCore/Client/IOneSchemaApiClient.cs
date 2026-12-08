@@ -59,10 +59,12 @@ public interface IOneSchemaApiClient
     /// </summary>
     /// <param name="embedId">The id of the embed session.</param>
     /// <param name="pageSize">Number of rows fetched per request. Must be at least 1.</param>
+    /// <param name="startRow">0-based index of the first row to return, to resume a stream after the rows already processed.</param>
     /// <param name="cancellationToken">Optional cancellation token.</param>
     IAsyncEnumerable<Dictionary<string, string?>> StreamImportedRowsAsync(
         int embedId,
         int pageSize = 1000,
+        int startRow = 0,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -75,10 +77,12 @@ public interface IOneSchemaApiClient
     /// </typeparam>
     /// <param name="embedId">The id of the embed session.</param>
     /// <param name="pageSize">Number of rows fetched per request. Must be at least 1.</param>
+    /// <param name="startRow">0-based index of the first row to return, to resume a stream after the rows already processed.</param>
     /// <param name="cancellationToken">Optional cancellation token.</param>
     IAsyncEnumerable<TRecord> StreamImportedRowsAsync<TRecord>(
         int embedId,
         int pageSize = 1000,
+        int startRow = 0,
         CancellationToken cancellationToken = default) where TRecord : class;
 
     /// <summary>
@@ -117,24 +121,26 @@ public interface IOneSchemaApiClient
     /// <summary>
     /// Streams all imported rows for an embed session by downloading and parsing the imported CSV
     /// file — three requests in total (column metadata, presigned URL, download), regardless of
-    /// row count. Prefer this over <see cref="StreamImportedRowsAsync(int, int, CancellationToken)"/>
+    /// row count. Prefer this over <see cref="StreamImportedRowsAsync(int, int, int, CancellationToken)"/>
     /// for large imports, where per-page requests dominate the import time. Rows are keyed by
     /// template column key and empty cells are returned as <see langword="null"/>, identical to
     /// the imported-rows endpoint.
     /// </summary>
     /// <param name="embedId">The id of the embed session.</param>
     /// <param name="rowFilter">Which rows the file should contain. Defaults to all rows.</param>
+    /// <param name="startRow">0-based index of the first row to return, to resume a stream after the rows already processed. The whole file is still downloaded.</param>
     /// <param name="cancellationToken">Optional cancellation token.</param>
     IAsyncEnumerable<Dictionary<string, string?>> StreamImportedFileRowsAsync(
         int embedId,
         ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        int startRow = 0,
         CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Streams all imported rows for an embed session from the imported CSV file, with each record
     /// deserialized into <typeparamref name="TRecord"/> — three requests in total (column metadata,
     /// presigned URL, download), regardless of row count. Prefer this over
-    /// <see cref="StreamImportedRowsAsync{TRecord}(int, int, CancellationToken)"/> for large
+    /// <see cref="StreamImportedRowsAsync{TRecord}(int, int, int, CancellationToken)"/> for large
     /// imports, where per-page requests dominate the import time.
     /// </summary>
     /// <typeparam name="TRecord">
@@ -143,9 +149,11 @@ public interface IOneSchemaApiClient
     /// </typeparam>
     /// <param name="embedId">The id of the embed session.</param>
     /// <param name="rowFilter">Which rows the file should contain. Defaults to all rows.</param>
+    /// <param name="startRow">0-based index of the first row to return, to resume a stream after the rows already processed. The whole file is still downloaded.</param>
     /// <param name="cancellationToken">Optional cancellation token.</param>
     IAsyncEnumerable<TRecord> StreamImportedFileRowsAsync<TRecord>(
         int embedId,
         ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        int startRow = 0,
         CancellationToken cancellationToken = default) where TRecord : class;
 }

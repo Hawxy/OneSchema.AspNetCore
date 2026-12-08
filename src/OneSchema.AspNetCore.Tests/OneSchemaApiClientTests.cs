@@ -201,7 +201,7 @@ public class OneSchemaApiClientTests
 
         await Assert.That(async () =>
         {
-            await foreach (var _ in client.StreamImportedRowsAsync(123, pageSize: 2, cts.Token))
+            await foreach (var _ in client.StreamImportedRowsAsync(123, pageSize: 2, cancellationToken: cts.Token))
             {
             }
         }).Throws<OperationCanceledException>();

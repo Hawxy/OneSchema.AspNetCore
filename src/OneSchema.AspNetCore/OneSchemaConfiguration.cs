@@ -15,6 +15,7 @@
  */
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -65,6 +66,27 @@ public sealed class OneSchemaConfiguration
 /// </summary>
 public static class OneSchemaConfigurationExtensions
 {
+    /// <summary>
+    /// Registers JWT validation and the API client from one configuration section, binding
+    /// <see cref="OneSchemaJwtOptions"/> and <see cref="OneSchemaApiOptions"/> from its keys:
+    /// <c>ClientId</c>, <c>ClientSecret</c>, <c>ApiKey</c>, and optionally <c>Region</c> (or
+    /// <c>BaseAddress</c>), <c>EmbedTokenLifetime</c> and <c>ClockSkew</c>. A section with blank or
+    /// missing keys is legal; see <see cref="OneSchemaConfiguration"/>.
+    /// Returns the API client's <see cref="IHttpClientBuilder"/> so handlers can be chained.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// builder.Services.AddOneSchema(builder.Configuration.GetSection("OneSchema"));
+    /// </code>
+    /// </example>
+    public static IHttpClientBuilder AddOneSchema(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddOneSchemaJwtValidation(options => configuration.Bind(options));
+        return services.AddOneSchemaApiClient(options => configuration.Bind(options));
+    }
+
     /// <summary>
     /// Answers <c>501 Not Implemented</c> on this endpoint, or every endpoint of this group, while
     /// <see cref="OneSchemaConfiguration.IsConfigured"/> is false. It runs as an endpoint filter, so

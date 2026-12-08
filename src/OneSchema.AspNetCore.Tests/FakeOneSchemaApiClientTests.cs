@@ -116,7 +116,7 @@ public class FakeOneSchemaApiClientTests
 
         await Assert.That(async () =>
         {
-            await foreach (var _ in fake.StreamImportedRowsAsync(1, pageSize: 2, cts.Token))
+            await foreach (var _ in fake.StreamImportedRowsAsync(1, pageSize: 2, cancellationToken: cts.Token))
             {
             }
         }).Throws<OperationCanceledException>();

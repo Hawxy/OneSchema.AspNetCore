@@ -30,24 +30,26 @@ namespace OneSchema.AspNetCore.Authentication;
 /// </remarks>
 /// <example>
 /// <code>
-/// var identity = await verifier.VerifyAsync(embedId, "contacts", ct);
-/// if (identity?.FindFirst("user_id")?.Value != currentUserId)
+/// var verified = await verifier.VerifyAsync(embedId, "contacts", ct);
+/// if (verified?.UserId != currentUserId)
 ///     return Results.NotFound();
+///
+/// var rowCount = verified.Embed.ImportedRowCount;
 /// </code>
 /// </example>
 public sealed class OneSchemaEmbedVerifier(IOneSchemaApiClient client, OneSchemaJwtContext jwtContext)
 {
     /// <summary>
-    /// The claims of the embed token <paramref name="embedId"/> was opened with, once that token's
-    /// signature, issuer and lifetime are validated. <see langword="null"/> when OneSchema knows no
-    /// such session, the session was opened for another template, it was opened without a token,
-    /// or its token does not validate (signed by another client secret, or expired).
+    /// The session <paramref name="embedId"/> and the claims of the embed token it was opened with,
+    /// once that token's signature, issuer and lifetime are validated. <see langword="null"/> when
+    /// OneSchema knows no such session, the session was opened for another template, it was opened
+    /// without a token, or its token does not validate (signed by another client secret, or expired).
     /// </summary>
     /// <param name="embedId">The id of the embed session.</param>
     /// <param name="templateKey">The template the session must have been opened for, compared ordinally.</param>
     /// <param name="cancellationToken">Optional cancellation token.</param>
     /// <exception cref="InvalidOperationException">JWT validation is not configured.</exception>
-    public async Task<ClaimsIdentity?> VerifyAsync(
+    public async Task<OneSchemaVerifiedEmbed?> VerifyAsync(
         int embedId,
         string templateKey,
         CancellationToken cancellationToken = default)
@@ -59,6 +61,35 @@ public sealed class OneSchemaEmbedVerifier(IOneSchemaApiClient client, OneSchema
             return null;
 
         var validation = await jwtContext.ValidateTokenAsync(embed.UserJwt);
-        return validation.IsValid ? validation.ClaimsIdentity : null;
+        return validation.IsValid ? new OneSchemaVerifiedEmbed(embed, validation.ClaimsIdentity) : null;
     }
+}
+
+/// <summary>
+/// An embed session whose token this host signed.
+/// </summary>
+/// <param name="Embed">
+/// The session as OneSchema records it, including its <see cref="EmbedDetail.Status"/> and, once
+/// imported, its <see cref="EmbedDetail.ImportedRowCount"/>.
+/// </param>
+/// <param name="Identity">The validated claims of the embed token the session was opened with.</param>
+public sealed record OneSchemaVerifiedEmbed(EmbedDetail Embed, ClaimsIdentity Identity)
+{
+    /// <summary>The <c>user_id</c> the embed token was generated for.</summary>
+    public string? UserId => Identity.FindOneSchemaClaim(OneSchemaClaimTypes.UserId);
+
+    /// <summary>The value of a claim signed into the embed token, or <see langword="null"/>.</summary>
+    public string? FindClaim(string type) => Identity.FindOneSchemaClaim(type);
+}
+
+/// <summary>
+/// The claims OneSchema defines on an embed token.
+/// </summary>
+public static class OneSchemaClaimTypes
+{
+    /// <summary>The user the token was generated for (<c>user_id</c>).</summary>
+    public const string UserId = "user_id";
+
+    internal static string? FindOneSchemaClaim(this ClaimsIdentity? identity, string type)
+        => identity?.FindFirst(type)?.Value;
 }

@@ -55,6 +55,36 @@ public sealed class ValidationResultBuilder
     public RowResultBuilder ForRow(RowBase row) => new(this, row.RowId);
 
     /// <summary>
+    /// Adds the same error to every row of <paramref name="request"/>, for a refusal that is about
+    /// the whole batch rather than a cell, such as a user who may not import. OneSchema shows every
+    /// error on a column, so it is placed on <paramref name="column"/>, or on the first column the
+    /// request maps when none is given.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No column is given and the request maps none.</exception>
+    public void ErrorForAllRows(ValidationHookRequestBase request, string message, string? column = null)
+    {
+        int? columnIndex = null;
+        if (column is null)
+        {
+            if (request.Columns.Length == 0)
+                throw new InvalidOperationException("The request maps no column to place the error on.");
+
+            column = request.Columns[0].TemplateColumnKey;
+
+            // OneSchema needs the index to place an error on a custom column.
+            if (request.Columns[0].IsCustom == true)
+                columnIndex = 0;
+        }
+
+        foreach (var row in request.RowList)
+        {
+            var result = ForRow(row).Error(column, message);
+            if (columnIndex is not null)
+                result.WithColumnIndex(columnIndex.Value);
+        }
+    }
+
+    /// <summary>
     /// Builds the final array of <see cref="ValidationHookResponseItem"/> to return as the response.
     /// </summary>
     public IReadOnlyList<ValidationHookResponseItem> Build() => _items;

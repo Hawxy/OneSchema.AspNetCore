@@ -28,7 +28,7 @@ internal sealed class OneSchemaImporter(
     public Task<OneSchemaImportProgress> ImportAsync(
         string templateKey,
         int embedId,
-        OneSchemaImportProgressCallback? onBatchCompleted = null,
+        OneSchemaImportOptions? options = null,
         CancellationToken cancellationToken = default)
     {
         var matches = handlers
@@ -50,7 +50,8 @@ internal sealed class OneSchemaImporter(
         {
             Client = client,
             EmbedId = embedId,
-            OnBatchCompleted = onBatchCompleted,
+            ResumeAfterRow = options?.ResumeAfterRow ?? 0,
+            OnProgress = options?.OnProgress,
         };
 
         return handler.ImportAsync(context, cancellationToken);

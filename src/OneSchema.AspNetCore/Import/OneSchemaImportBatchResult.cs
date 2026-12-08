@@ -30,4 +30,9 @@ public sealed class OneSchemaImportBatchResult
     /// Number of rows in the batch that were skipped (e.g. duplicates).
     /// </summary>
     public required int Skipped { get; init; }
+
+    /// <summary>
+    /// Number of rows in the batch that were refused, such as rows that failed a business rule.
+    /// </summary>
+    public int Refused { get; init; }
 }

@@ -16,6 +16,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using OneSchema.AspNetCore.Authentication;
 
 namespace OneSchema.AspNetCore.Api;
 
@@ -27,6 +28,19 @@ public sealed class ExportWebhookRequest : IOneSchemaWebhookRequest
     /// <inheritdoc />
     [JsonIgnore]
     public ClaimsIdentity? Identity { get; set; }
+
+    /// <summary>
+    /// The <c>user_id</c> the validated embed token was generated for, or <see langword="null"/> when
+    /// <see cref="Identity"/> is.
+    /// </summary>
+    [JsonIgnore]
+    public string? UserId => Identity.FindOneSchemaClaim(OneSchemaClaimTypes.UserId);
+
+    /// <summary>
+    /// The value of a claim signed into the validated embed token, or <see langword="null"/> when the
+    /// token carries no such claim or <see cref="Identity"/> is null.
+    /// </summary>
+    public string? FindClaim(string type) => Identity.FindOneSchemaClaim(type);
 
     /// <summary>
     /// A unique ID for this webhook request.

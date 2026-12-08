@@ -109,7 +109,7 @@ public class ImportHandlerTests(ImportAlbaFixture fixture)
         {
             Client = fake,
             EmbedId = 1,
-            OnBatchCompleted = (p, _) =>
+            OnProgress = (p, _) =>
             {
                 snapshots.Add((p.Imported, p.Skipped));
                 return Task.CompletedTask;

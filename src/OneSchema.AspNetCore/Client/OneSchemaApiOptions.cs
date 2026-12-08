@@ -51,7 +51,46 @@ public class OneSchemaApiOptions
     public Uri BaseAddress { get; set; } = UnitedStatesBaseAddress;
 
     /// <summary>
+    /// The OneSchema region, as a shorthand for its <see cref="BaseAddress"/>; in configuration,
+    /// <c>"Region": "Australia"</c>. <see langword="null"/> when the base address is not a region's.
+    /// </summary>
+    public OneSchemaRegion? Region
+    {
+        get => BaseAddress == UnitedStatesBaseAddress ? OneSchemaRegion.UnitedStates
+            : BaseAddress == EuropeBaseAddress ? OneSchemaRegion.Europe
+            : BaseAddress == CanadaBaseAddress ? OneSchemaRegion.Canada
+            : BaseAddress == AustraliaBaseAddress ? OneSchemaRegion.Australia
+            : null;
+        set => BaseAddress = value switch
+        {
+            OneSchemaRegion.UnitedStates => UnitedStatesBaseAddress,
+            OneSchemaRegion.Europe => EuropeBaseAddress,
+            OneSchemaRegion.Canada => CanadaBaseAddress,
+            OneSchemaRegion.Australia => AustraliaBaseAddress,
+            _ => BaseAddress,
+        };
+    }
+
+    /// <summary>
     /// Whether <see cref="ApiKey"/> is set (not blank).
     /// </summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
+}
+
+/// <summary>
+/// The regions OneSchema hosts its API in.
+/// </summary>
+public enum OneSchemaRegion
+{
+    /// <summary><c>https://api.oneschema.co</c></summary>
+    UnitedStates,
+
+    /// <summary><c>https://api.eu.oneschema.co</c></summary>
+    Europe,
+
+    /// <summary><c>https://api.ca.oneschema.co</c></summary>
+    Canada,
+
+    /// <summary><c>https://api.au.oneschema.co</c></summary>
+    Australia,
 }

@@ -118,6 +118,20 @@ public class ProductUniquenessHandler : BatchValidationHookHandler<ProductRow>
 }
 ```
 
+### Refusing a Whole Upload
+
+OneSchema needs a column on every error, so a check that is about the upload rather than a
+cell (the user may not import, the file is too large) is reported on every row.
+`ErrorForAllRows` puts it on the first mapped column, or on the column you name:
+
+```csharp
+if (!await permissions.CanImportAsync(request.UserId, cancellationToken))
+{
+    results.ErrorForAllRows(request, "You do not have permission to import contacts.");
+    return;
+}
+```
+
 ### Defining a Row Model
 
 To define a strongly typed model, map your OneSchema template columns to a POCO using `JsonPropertyName`:
@@ -189,6 +203,36 @@ app.MapValidationHook<ContactValidationHandler, ContactRow>("/webhooks/validate-
 Endpoints without `RequireOneSchemaJwtValidation()` accept unsigned requests.
 Invalid or missing tokens produce `401 Unauthorized`.
 
+It also applies to a route group, covering every hook mapped inside it:
+
+```csharp
+var hooks = app.MapGroup("/webhooks").AllowAnonymous().RequireOneSchemaJwtValidation();
+hooks.MapValidationHook<ContactValidationHandler, ContactRow>("/validate-contacts");
+```
+
+OneSchema calls webhooks without your application's credentials, so a host with a fallback
+authorization policy needs `AllowAnonymous()` on them. The embed token is then the only check,
+which is why it is not applied for you.
+
+A validated request exposes the token's user and claims directly:
+
+```csharp
+var userId = request.UserId;              // the token's user_id claim
+var orgId = request.FindClaim("org-id");  // null when the claim is absent
+```
+
+Both are null on an endpoint that does not require validation and received no token.
+
+### Token Lifetime
+
+OneSchema reuses the token for every webhook call of a session, so it must outlive the session.
+Tokens expire after `EmbedTokenLifetime` (6 hours by default) and each carries its own `jti`,
+which OneSchema's session limits need:
+
+```csharp
+opts.EmbedTokenLifetime = TimeSpan.FromHours(12);
+```
+
 ### Embed Token Endpoint
 
 `MapOneSchemaEmbedToken` maps a GET endpoint that returns `{ "jwt": "...", "clientId": "..." }` —
@@ -215,22 +259,49 @@ For a custom response shape, inject the `OneSchemaJwtContext` singleton and call
 The API key is organisation-wide, so an embed id sent from a browser proves nothing about who
 opened the session. The session's embed token does: OneSchema keeps the token the importer was
 opened with, and this host signed it for one user. `OneSchemaEmbedVerifier` reads the session,
-checks it was opened for the expected template, validates its token, and returns the token's
-claims, or `null` for an unknown embed, another template, a missing token, or a token this host
-did not sign (or that has expired). It needs both `AddOneSchemaJwtValidation` and
+checks it was opened for the expected template, validates its token, and returns the session
+with the token's claims, or `null` for an unknown embed, another template, a missing token, or a
+token this host did not sign (or that has expired). It needs both `AddOneSchemaJwtValidation` and
 `AddOneSchemaApiClient`; either registers it.
 
 ```csharp
 app.MapPost("/imports/{embedId:int}", async (
     int embedId, OneSchemaEmbedVerifier verifier, HttpContext httpContext, CancellationToken ct) =>
 {
-    var identity = await verifier.VerifyAsync(embedId, "contacts", ct);
-    if (identity?.FindFirst("user_id")?.Value != httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier))
+    var verified = await verifier.VerifyAsync(embedId, "contacts", ct);
+    if (verified?.UserId != httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier))
         return Results.NotFound();
+    if (!verified.Embed.IsImported)
+        return Results.Conflict();
 
-    // the caller opened this session: import it
+    // the caller opened this session and finished it: import verified.Embed.ImportedRowCount rows
 });
 ```
+
+`verified.FindClaim("org-id")` reads any other claim the token was signed with.
+
+## Configuration
+
+`AddOneSchema` binds JWT validation and the API client from one configuration section:
+
+```csharp
+builder.Services.AddOneSchema(builder.Configuration.GetSection("OneSchema"));
+```
+
+```json
+{
+  "OneSchema": {
+    "ClientId": "...",
+    "ClientSecret": "...",
+    "ApiKey": "...",
+    "Region": "Australia",
+    "EmbedTokenLifetime": "06:00:00"
+  }
+}
+```
+
+It returns the API client's `IHttpClientBuilder`. `AddOneSchemaJwtValidation` and
+`AddOneSchemaApiClient` remain for registering one feature or configuring in code.
 
 ## Running Without OneSchema Settings
 
@@ -272,8 +343,8 @@ using OneSchema.AspNetCore.Client;
 builder.Services.AddOneSchemaApiClient(opts =>
 {
     opts.ApiKey = builder.Configuration["OneSchema:ApiKey"]!;
-    // Defaults to the US region; EU and Canada are also available:
-    // opts.BaseAddress = OneSchemaApiOptions.EuropeBaseAddress;
+    // Defaults to the US region:
+    // opts.Region = OneSchemaRegion.Europe;
 });
 ```
 
@@ -385,11 +456,42 @@ app.MapPost("/imports/{embedId:int}", async (
 });
 ```
 
-`ImportAsync` also accepts an optional callback invoked with running totals after each
-successful batch — useful for persisting progress that a status endpoint can report. Running
-large imports in the background (job persistence, queues, progress streaming) is the host
-application's responsibility; the handler seam composes with whichever scheduler or bus you
+Running large imports in the background (job persistence, queues, progress streaming) is the
+host application's responsibility; the handler seam composes with whichever scheduler or bus you
 already use.
+
+### Progress and Resuming
+
+`OneSchemaImportOptions.OnProgress` is called with running totals after each successful batch.
+`LastRowNumber` is the 1-based number of the last row those totals cover, so persisting it lets
+an interrupted import continue where it stopped instead of starting again:
+
+```csharp
+var progress = await importer.ImportAsync(templateKey, embedId, new OneSchemaImportOptions
+{
+    ResumeAfterRow = job.LastRowNumber,
+    OnProgress = async (p, ct) =>
+    {
+        job.LastRowNumber = p.LastRowNumber;
+        await db.SaveChangesAsync(ct);
+    },
+}, cancellationToken);
+```
+
+Totals on a resumed run count only the rows that run read; `LastRowNumber` stays absolute.
+A handler that wraps the whole import in one transaction has nothing to resume, since an
+interruption rolls everything back.
+
+### Refused Rows
+
+A batch reports rows that failed a business rule as `Refused`, separate from rows it skipped;
+both are totalled in the progress:
+
+```csharp
+return new OneSchemaImportBatchResult { Imported = added, Skipped = duplicates, Refused = invalid };
+```
+
+### Row Source
 
 By default a handler streams the imported CSV file — a fixed three requests, regardless of row
 count. Handlers can switch back to paging the imported-rows endpoint by overriding the row
@@ -399,8 +501,11 @@ source:
 protected override IAsyncEnumerable<ContactRow> StreamRowsAsync(
     OneSchemaImportContext context, CancellationToken cancellationToken)
     => context.Client.StreamImportedRowsAsync<ContactRow>(
-        context.EmbedId, BatchSize, cancellationToken);
+        context.EmbedId, BatchSize, context.ResumeAfterRow, cancellationToken);
 ```
+
+Both stream methods take a `startRow`, the number of rows to skip, which is how a handler
+resumes.
 
 ## Testing with FakeOneSchemaApiClient
 
@@ -432,6 +537,16 @@ fake.SetEmbed(new EmbedDetail
     Status = "imported",
     UserJwt = jwtContext.GenerateEmbedToken("user-1"),
 });
+```
+
+To test how an import copes with OneSchema failing, make an embed's calls throw, either at once
+or part-way through a stream:
+
+```csharp
+fake.SetFailure(1234, new HttpRequestException("unavailable"), afterRows: 500);
+// run the import, assert it stopped after row 500
+fake.ClearFailure(1234);
+// run it again with ResumeAfterRow = 500
 ```
 
 ## Webhook Submission

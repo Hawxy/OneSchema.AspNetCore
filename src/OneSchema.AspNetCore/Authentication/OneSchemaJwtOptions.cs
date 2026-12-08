@@ -37,6 +37,12 @@ public class OneSchemaJwtOptions
     public TimeSpan ClockSkew { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
+    /// How long a generated embed token is valid. OneSchema reuses the token for every validation
+    /// webhook call of the session, so it must outlast the whole import. Defaults to 6 hours.
+    /// </summary>
+    public TimeSpan EmbedTokenLifetime { get; set; } = TimeSpan.FromHours(6);
+
+    /// <summary>
     /// Whether <see cref="ClientId"/> and <see cref="ClientSecret"/> are both set (not blank).
     /// </summary>
     public bool IsConfigured =>

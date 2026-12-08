@@ -55,6 +55,13 @@ public static class OneSchemaAuthenticationExtensions
     /// the options registered via <see cref="AddOneSchemaJwtValidation"/>.
     /// Returns <c>401 Unauthorized</c> if the token is missing or invalid, and
     /// <c>501 Not Implemented</c> while the client id or client secret is not set.
+    /// Applies to one endpoint or to every endpoint of a route group; each endpoint it covers must
+    /// take a OneSchema webhook request, such as those mapped by <c>MapValidationHook</c>.
+    /// <para>
+    /// The embed token is the endpoint's authentication. On a host whose authorization applies to
+    /// every endpoint by default, also call <c>AllowAnonymous()</c>, since OneSchema cannot
+    /// present the host's own credentials.
+    /// </para>
     /// </summary>
     /// <example>
     /// <code>
@@ -62,10 +69,10 @@ public static class OneSchemaAuthenticationExtensions
     ///    .RequireOneSchemaJwtValidation();
     /// </code>
     /// </example>
-    public static RouteHandlerBuilder RequireOneSchemaJwtValidation(
-        this RouteHandlerBuilder builder)
+    public static TBuilder RequireOneSchemaJwtValidation<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
     {
-        return builder.AddEndpointFilter<OneSchemaJwtValidationFilter>();
+        return builder.AddEndpointFilter(new OneSchemaJwtValidationFilter());
     }
 }
 
