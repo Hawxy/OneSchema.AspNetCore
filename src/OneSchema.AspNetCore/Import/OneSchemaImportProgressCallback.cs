@@ -16,8 +16,9 @@
 namespace OneSchema.AspNetCore.Import;
 
 /// <summary>
-/// Invoked after each successfully processed batch with the running import totals.
-/// Never invoked for a failed batch, so reported totals only ever include completed work.
+/// Invoked with the running import totals after each successfully processed batch.
+/// Never invoked for a failed batch, so reported totals only ever include
+/// completed work.
 /// </summary>
 public delegate Task OneSchemaImportProgressCallback(
     OneSchemaImportProgress progress,

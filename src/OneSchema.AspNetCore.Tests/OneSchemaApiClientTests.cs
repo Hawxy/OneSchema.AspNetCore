@@ -201,7 +201,7 @@ public class OneSchemaApiClientTests
 
         await Assert.That(async () =>
         {
-            await foreach (var _ in client.StreamImportedRowsAsync(123, pageSize: 2, cts.Token))
+            await foreach (var _ in client.StreamImportedRowsAsync(123, pageSize: 2, cancellationToken: cts.Token))
             {
             }
         }).Throws<OperationCanceledException>();
@@ -313,17 +313,50 @@ public class OneSchemaApiClientTests
         await Assert.That(embed.Columns![0].TemplateColumnKey).IsEqualTo("first_name");
     }
 
+    [Test]
+    public async Task Find_embed_parses_the_session_token()
+    {
+        var stub = new StubHttpMessageHandler(_ => JsonResponse(
+            """{"id":123,"template_key":"contacts","status":"imported","user_jwt":"a.b.c"}"""));
+        var client = CreateClient(stub);
+
+        var embed = await client.FindEmbedAsync(123);
+
+        await Assert.That(stub.Requests[0].RequestUri!.ToString()).IsEqualTo("https://api.oneschema.co/v1/embeds/123");
+        await Assert.That(embed!.UserJwt).IsEqualTo("a.b.c");
+    }
+
+    [Test]
+    [Arguments(HttpStatusCode.NotFound)]
+    [Arguments(HttpStatusCode.UnprocessableEntity)]
+    public async Task Find_embed_returns_null_for_an_unknown_embed(HttpStatusCode status)
+    {
+        var client = CreateClient(new StubHttpMessageHandler(_ => new HttpResponseMessage(status)));
+
+        var embed = await client.FindEmbedAsync(123);
+
+        await Assert.That(embed).IsNull();
+    }
+
+    [Test]
+    public async Task Find_embed_throws_on_any_other_failure()
+    {
+        var client = CreateClient(new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+
+        await Assert.That(() => client.FindEmbedAsync(123)).Throws<HttpRequestException>();
+    }
+
     // Routes the two API calls file streaming makes: column metadata (display name → key mapping
     // for First Name/Email) and the presigned URL lookup.
-    private static StubHttpMessageHandler FileStreamingStub()
+    internal static StubHttpMessageHandler FileStreamingStub()
         => new(request => request.RequestUri!.AbsolutePath.EndsWith("/imported-rows")
             ? JsonResponse(BuildPayload([]))
             : JsonResponse("""{"url":"https://bucket.s3.test/file.csv"}"""));
 
-    private static OneSchemaApiClient CreateClient(StubHttpMessageHandler stub)
+    internal static OneSchemaApiClient CreateClient(StubHttpMessageHandler stub)
         => new(new HttpClient(stub) { BaseAddress = OneSchemaApiOptions.UnitedStatesBaseAddress });
 
-    private static HttpResponseMessage JsonResponse(string json)
+    internal static HttpResponseMessage JsonResponse(string json)
         => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 
     private static int GetStartRow(HttpRequestMessage request)

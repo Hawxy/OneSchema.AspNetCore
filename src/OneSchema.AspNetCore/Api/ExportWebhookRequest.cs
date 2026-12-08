@@ -16,6 +16,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using OneSchema.AspNetCore.Authentication;
 
 namespace OneSchema.AspNetCore.Api;
 

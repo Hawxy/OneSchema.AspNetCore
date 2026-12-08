@@ -15,6 +15,7 @@
  */
 using System.Security.Claims;
 using System.Text.Json.Serialization;
+using OneSchema.AspNetCore.Authentication;
 
 namespace OneSchema.AspNetCore.Api;
 
@@ -142,7 +143,7 @@ public class Row : RowBase
     /// configuration are included.
     /// </summary>
     [JsonPropertyName("values")]
-    public required Dictionary<string, string> Values { get; set; }
+    public required Dictionary<string, string?> Values { get; set; }
 }
 
 /// <summary>

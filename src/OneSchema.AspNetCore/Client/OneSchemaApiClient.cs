@@ -14,6 +14,7 @@
    limitations under the License.
  */
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -61,22 +62,26 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
     public IAsyncEnumerable<Dictionary<string, string?>> StreamImportedRowsAsync(
         int embedId,
         int pageSize = 1000,
+        int startRow = 0,
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(startRow);
         return StreamCoreAsync<ImportedRowsResponse, Dictionary<string, string?>>(
-            embedId, pageSize, static response => response.Records, cancellationToken);
+            embedId, pageSize, startRow, static response => response.Records, cancellationToken);
     }
 
     /// <inheritdoc />
     public IAsyncEnumerable<TRecord> StreamImportedRowsAsync<TRecord>(
         int embedId,
         int pageSize = 1000,
+        int startRow = 0,
         CancellationToken cancellationToken = default) where TRecord : class
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(startRow);
         return StreamCoreAsync<ImportedRowsResponse<TRecord>, TRecord>(
-            embedId, pageSize, static response => response.Records, cancellationToken);
+            embedId, pageSize, startRow, static response => response.Records, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -85,6 +90,19 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
         using var response = await httpClient.GetAsync($"v1/embeds/{embedId}", cancellationToken);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<EmbedDetail>(SerializerOptions, cancellationToken))!;
+    }
+
+    /// <inheritdoc />
+    public async Task<EmbedDetail?> FindEmbedAsync(int embedId, CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.GetAsync($"v1/embeds/{embedId}", cancellationToken);
+
+        // OneSchema answers an unknown embed id with 422 rather than 404.
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity)
+            return null;
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<EmbedDetail>(SerializerOptions, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -103,15 +121,18 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
     public async IAsyncEnumerable<Dictionary<string, string?>> StreamImportedFileRowsAsync(
         int embedId,
         ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        int startRow = 0,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(startRow);
+
         var headerMap = await GetFileHeaderMapAsync(embedId, cancellationToken);
         var fileUrl = await GetImportedFileUrlAsync(embedId, rowFilter, cancellationToken);
 
         if (FileStreamProvider is not null)
         {
             await using var fileStream = await FileStreamProvider(fileUrl, cancellationToken);
-            await foreach (var row in ImportedCsvParser.ParseAsync(fileStream, headerMap, cancellationToken))
+            await foreach (var row in ImportedCsvParser.ParseAsync(fileStream, headerMap, startRow, cancellationToken))
                 yield return row;
             yield break;
         }
@@ -121,7 +142,7 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
 
-        await foreach (var row in ImportedCsvParser.ParseAsync(stream, headerMap, cancellationToken))
+        await foreach (var row in ImportedCsvParser.ParseAsync(stream, headerMap, startRow, cancellationToken))
             yield return row;
     }
 
@@ -147,9 +168,10 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
     public async IAsyncEnumerable<TRecord> StreamImportedFileRowsAsync<TRecord>(
         int embedId,
         ImportedFileRowFilter rowFilter = ImportedFileRowFilter.All,
+        int startRow = 0,
         [EnumeratorCancellation] CancellationToken cancellationToken = default) where TRecord : class
     {
-        await foreach (var row in StreamImportedFileRowsAsync(embedId, rowFilter, cancellationToken))
+        await foreach (var row in StreamImportedFileRowsAsync(embedId, rowFilter, startRow, cancellationToken))
         {
             yield return JsonSerializer.Deserialize<TRecord>(
                 JsonSerializer.SerializeToUtf8Bytes(row, SerializerOptions), SerializerOptions)!;
@@ -169,10 +191,10 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
     private async IAsyncEnumerable<TRecord> StreamCoreAsync<TResponse, TRecord>(
         int embedId,
         int pageSize,
+        int startRow,
         Func<TResponse, TRecord[]> recordSelector,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var startRow = 0;
         while (true)
         {
             var response = await GetImportedRowsCoreAsync<TResponse>(embedId, startRow, pageSize, cancellationToken);

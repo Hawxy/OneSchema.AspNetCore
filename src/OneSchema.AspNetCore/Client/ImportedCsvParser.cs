@@ -25,13 +25,14 @@ namespace OneSchema.AspNetCore.Client;
 /// names, while rows are keyed by template column keys). Every subsequent record is yielded as a
 /// column/value dictionary. Empty cells and missing trailing fields are returned as
 /// <see langword="null"/>, matching how the imported-rows endpoint represents blank values.
-/// Blank lines are skipped.
+/// Blank lines are skipped, and so are the first <c>skipRows</c> rows.
 /// </summary>
 internal static class ImportedCsvParser
 {
     public static async IAsyncEnumerable<Dictionary<string, string?>> ParseAsync(
         Stream stream,
         IReadOnlyDictionary<string, string>? headerMap = null,
+        int skipRows = 0,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         // StreamReader defaults detect and strip a UTF-8 BOM.
@@ -57,18 +58,22 @@ internal static class ImportedCsvParser
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var parsed = ToRow(row, headers);
-            if (parsed is not null)
-                yield return parsed;
+            // A blank line parses as a single empty column, and is not a row.
+            if (row.ColCount == 1 && row[0].Span.IsEmpty)
+                continue;
+
+            if (skipRows > 0)
+            {
+                skipRows--;
+                continue;
+            }
+
+            yield return ToRow(row, headers);
         }
     }
 
-    private static Dictionary<string, string?>? ToRow(SepReader.Row row, string[] headers)
+    private static Dictionary<string, string?> ToRow(SepReader.Row row, string[] headers)
     {
-        // A blank line parses as a single empty column.
-        if (row.ColCount == 1 && row[0].Span.IsEmpty)
-            return null;
-
         var result = new Dictionary<string, string?>(headers.Length);
         for (var i = 0; i < headers.Length; i++)
         {

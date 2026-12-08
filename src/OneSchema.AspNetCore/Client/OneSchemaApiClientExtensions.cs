@@ -14,7 +14,9 @@
    limitations under the License.
  */
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using OneSchema.AspNetCore.Authentication;
 
 namespace OneSchema.AspNetCore.Client;
 
@@ -42,11 +44,14 @@ public static class OneSchemaApiClientExtensions
         Action<OneSchemaApiOptions> configure)
     {
         services.Configure(configure);
+        services.TryAddTransient<OneSchemaEmbedVerifier>();
+        OneSchemaConfiguration.Register<OneSchemaApiOptions>(services);
         return services.AddHttpClient<IOneSchemaApiClient, OneSchemaApiClient>(static (sp, client) =>
         {
             var options = sp.GetRequiredService<IOptions<OneSchemaApiOptions>>().Value;
             client.BaseAddress = options.BaseAddress;
-            client.DefaultRequestHeaders.Add("X-API-KEY", options.ApiKey);
+            if (options.IsConfigured)
+                client.DefaultRequestHeaders.Add("X-API-KEY", options.ApiKey);
         });
     }
 }

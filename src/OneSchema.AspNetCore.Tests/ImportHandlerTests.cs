@@ -109,11 +109,11 @@ public class ImportHandlerTests(ImportAlbaFixture fixture)
         {
             Client = fake,
             EmbedId = 1,
-            OnBatchCompleted = (p, _) =>
+            Options = new() { OnProgress = (p, _) =>
             {
                 snapshots.Add((p.Imported, p.Skipped));
                 return Task.CompletedTask;
-            },
+            } },
         });
 
         // Batches of 2: [a, b] then [c, a-duplicate]; the blank email is skipped between them.
@@ -122,6 +122,6 @@ public class ImportHandlerTests(ImportAlbaFixture fixture)
         await Assert.That(progress.Skipped).IsEqualTo(2);
     }
 
-    private static Dictionary<string, string?> Contact(string email)
+    internal static Dictionary<string, string?> Contact(string email)
         => new() { ["first_name"] = "Test", ["email"] = email };
 }

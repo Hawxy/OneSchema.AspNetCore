@@ -16,18 +16,24 @@
 namespace OneSchema.AspNetCore.Import;
 
 /// <summary>
-/// Running totals for an import. Reported to <see cref="OneSchemaImportContext.OnBatchCompleted"/>
-/// after each completed batch, and returned as the final result of the import.
+/// Running totals for one run of an import. Reported to
+/// <see cref="OneSchemaImportOptions.OnProgress"/> as the import advances, and returned as its
+/// final result. A resumed run counts only the rows it processed itself.
 /// </summary>
 public sealed class OneSchemaImportProgress
 {
-    /// <summary>
-    /// Total number of rows imported so far.
-    /// </summary>
+    /// <summary>Rows written.</summary>
     public required int Imported { get; init; }
 
-    /// <summary>
-    /// Total number of rows skipped so far.
-    /// </summary>
+    /// <summary>Rows deliberately not written, such as duplicates of existing records.</summary>
     public required int Skipped { get; init; }
+
+    /// <summary>Rows refused, such as rows that failed a business rule.</summary>
+    public int Refused { get; init; }
+
+    /// <summary>
+    /// The number of the last row completed, counted from 1 across every run of the import. Pass
+    /// it as <see cref="OneSchemaImportOptions.ResumeAfterRow"/> to continue after an interruption.
+    /// </summary>
+    public int LastRowNumber { get; init; }
 }

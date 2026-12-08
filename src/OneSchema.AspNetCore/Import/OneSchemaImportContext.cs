@@ -23,18 +23,12 @@ namespace OneSchema.AspNetCore.Import;
 /// </summary>
 public sealed class OneSchemaImportContext
 {
-    /// <summary>
-    /// The client used to stream the imported rows.
-    /// </summary>
+    /// <summary>The API client used to read the embed session's rows.</summary>
     public required IOneSchemaApiClient Client { get; init; }
 
-    /// <summary>
-    /// The id of the embed session whose rows are being imported.
-    /// </summary>
+    /// <summary>The id of the embed session being imported.</summary>
     public required int EmbedId { get; init; }
 
-    /// <summary>
-    /// Optional callback invoked with running totals after each successfully processed batch.
-    /// </summary>
-    public OneSchemaImportProgressCallback? OnBatchCompleted { get; init; }
+    /// <summary>How the import runs: where it resumes and where it reports progress.</summary>
+    public OneSchemaImportOptions Options { get; init; } = new();
 }

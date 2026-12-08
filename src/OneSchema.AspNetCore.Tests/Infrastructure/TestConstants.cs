@@ -11,7 +11,8 @@ internal static class TestConstants
     private const string ClientId = "test-client-id";
     private const string ClientSecret = "super-secret-key-that-is-long-enough-for-hmac";
 
-    private static readonly OneSchemaJwtContext ValidContext = new OneSchemaJwtContext(
+    /// <summary>Signs and validates with the sandbox's own client id and secret.</summary>
+    public static readonly OneSchemaJwtContext ValidContext = new OneSchemaJwtContext(
         new OptionsWrapper<OneSchemaJwtOptions>(new OneSchemaJwtOptions()
         {
             ClientId = ClientId,

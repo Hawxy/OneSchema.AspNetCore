@@ -1,3 +1,4 @@
+using OneSchema.AspNetCore.Client;
 using OneSchema.AspNetCore.Testing;
 
 namespace OneSchema.AspNetCore.Tests;
@@ -115,7 +116,7 @@ public class FakeOneSchemaApiClientTests
 
         await Assert.That(async () =>
         {
-            await foreach (var _ in fake.StreamImportedRowsAsync(1, pageSize: 2, cts.Token))
+            await foreach (var _ in fake.StreamImportedRowsAsync(1, pageSize: 2, cancellationToken: cts.Token))
             {
             }
         }).Throws<OperationCanceledException>();
@@ -147,6 +148,39 @@ public class FakeOneSchemaApiClientTests
     }
 
     [Test]
+    public async Task Find_embed_is_null_for_an_embed_neither_seeded_nor_set()
+    {
+        var fake = new FakeOneSchemaApiClient();
+
+        await Assert.That(await fake.FindEmbedAsync(7)).IsNull();
+    }
+
+    [Test]
+    public async Task Find_embed_synthesizes_from_seeded_rows()
+    {
+        var fake = new FakeOneSchemaApiClient();
+        fake.SetRows(7, Rows(3));
+
+        var embed = await fake.FindEmbedAsync(7);
+
+        await Assert.That(embed!.ImportedRowCount).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task A_set_embed_is_what_get_and_find_answer()
+    {
+        var fake = new FakeOneSchemaApiClient();
+        fake.SetRows(7, Rows(3));
+        fake.SetEmbed(new EmbedDetail { Id = 7, TemplateKey = "contacts", Status = "mapping", UserJwt = "a.b.c" });
+
+        var found = await fake.FindEmbedAsync(7);
+        var got = await fake.GetEmbedAsync(7);
+
+        await Assert.That(found!.UserJwt).IsEqualTo("a.b.c");
+        await Assert.That(got.Status).IsEqualTo("mapping");
+    }
+
+    [Test]
     public async Task File_url_is_synthesized_per_embed()
     {
         var fake = new FakeOneSchemaApiClient();
@@ -156,7 +190,7 @@ public class FakeOneSchemaApiClientTests
         await Assert.That(url.ToString()).Contains("/embeds/42/");
     }
 
-    private static Dictionary<string, string?>[] Rows(int count)
+    internal static Dictionary<string, string?>[] Rows(int count)
         => Enumerable.Range(0, count)
             .Select(i => new Dictionary<string, string?> { ["name"] = $"n{i}" })
             .ToArray();

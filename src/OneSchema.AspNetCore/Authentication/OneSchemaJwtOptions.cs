@@ -18,7 +18,7 @@ namespace OneSchema.AspNetCore.Authentication;
 /// <summary>
 /// Options for configuring OneSchema JWT validation on webhook endpoints.
 /// </summary>
-public class OneSchemaJwtOptions
+public class OneSchemaJwtOptions : IOneSchemaSettings
 {
     /// <summary>
     /// The OneSchema client id. Used to validate the <c>iss</c> (issuer) claim.
@@ -35,5 +35,29 @@ public class OneSchemaJwtOptions
     /// Defaults to 5 minutes.
     /// </summary>
     public TimeSpan ClockSkew { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// How long a generated embed token is valid. OneSchema reuses the token for every validation
+    /// webhook call of the session, so it must outlast the whole import. Defaults to 6 hours.
+    /// </summary>
+    public TimeSpan EmbedTokenLifetime { get; set; } = TimeSpan.FromHours(6);
+
+    /// <summary>
+    /// Whether <see cref="ClientId"/> and <see cref="ClientSecret"/> are both set (not blank).
+    /// </summary>
+    public bool IsConfigured => !MissingSettings.Any();
+
+    internal IEnumerable<string> MissingSettings
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(ClientId))
+                yield return nameof(ClientId);
+            if (string.IsNullOrWhiteSpace(ClientSecret))
+                yield return nameof(ClientSecret);
+        }
+    }
+
+    IEnumerable<string> IOneSchemaSettings.MissingSettings => MissingSettings;
 }
 

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using OneSchema.AspNetCore;
 using OneSchema.AspNetCore.Authentication;
 using OneSchema.AspNetCore.Client;
 using OneSchema.AspNetCore.Import;
@@ -39,6 +40,10 @@ app.MapValidationHook<ProductUniquenessHandler, ProductRow>("/webhooks/validate-
 
 app.MapValidationHook<ContactEmailExistsHandler, ContactRow>("/webhooks/validate-contacts-exists");
 
+// JWT validation applied to a whole route group
+var securedHooks = app.MapGroup("/secured-webhooks").RequireOneSchemaJwtValidation();
+securedHooks.MapValidationHook<ProductUniquenessHandler, ProductRow>("/validate-products");
+
 app.MapOneSchemaEmbedToken("/validation/jwt", httpContext => new OneSchemaEmbedTokenRequest
 {
     UserId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "sandbox-user",
@@ -60,7 +65,8 @@ app.MapPost("/imports/{embedId:int}",
 
         var progress = await importer.ImportAsync(templateKey, embedId, cancellationToken: cancellationToken);
         return Results.Ok(progress);
-    });
+    })
+    .RequireOneSchemaConfigured();
 
 app.Run();
 
