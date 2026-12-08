@@ -24,13 +24,14 @@ public class OneSchemaJwtContext
     public OneSchemaJwtContext(IOptions<OneSchemaJwtOptions> options)
     {
         _options = options.Value;
+        IsConfigured = _options.IsConfigured;
         _keys = new Lazy<(TokenValidationParameters, SigningCredentials)>(CreateKeys);
     }
 
     /// <summary>
     /// Whether the client id and client secret are both set, so tokens can be generated and validated.
     /// </summary>
-    public bool IsConfigured => _options.IsConfigured;
+    public bool IsConfigured { get; }
 
     /// <summary>
     /// Generates a signed JWT used to embed a user in a OneSchema API request.

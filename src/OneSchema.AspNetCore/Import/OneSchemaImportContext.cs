@@ -29,15 +29,6 @@ public sealed class OneSchemaImportContext
     /// <summary>The id of the embed session being imported.</summary>
     public required int EmbedId { get; init; }
 
-    /// <summary>
-    /// The number of the last row an earlier run of this import completed, so this run starts at
-    /// the row after it. Zero imports from the first row. Rows are numbered from 1 in the order
-    /// OneSchema returns them.
-    /// </summary>
-    public int ResumeAfterRow { get; init; }
-
-    /// <summary>
-    /// Called with running totals after each completed batch.
-    /// </summary>
-    public OneSchemaImportProgressCallback? OnProgress { get; init; }
+    /// <summary>How the import runs: where it resumes and where it reports progress.</summary>
+    public OneSchemaImportOptions Options { get; init; } = new();
 }

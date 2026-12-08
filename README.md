@@ -501,7 +501,7 @@ source:
 protected override IAsyncEnumerable<ContactRow> StreamRowsAsync(
     OneSchemaImportContext context, CancellationToken cancellationToken)
     => context.Client.StreamImportedRowsAsync<ContactRow>(
-        context.EmbedId, BatchSize, context.ResumeAfterRow, cancellationToken);
+        context.EmbedId, BatchSize, context.Options.ResumeAfterRow, cancellationToken);
 ```
 
 Both stream methods take a `startRow`, the number of rows to skip, which is how a handler

@@ -25,8 +25,8 @@ namespace OneSchema.AspNetCore.Authentication;
 /// <summary>
 /// An <see cref="IEndpointFilter"/> that validates the <c>embed_user_jwt</c> field
 /// on any request body implementing <see cref="IOneSchemaWebhookRequest"/>.
-/// Returns <c>401 Unauthorized</c> if the token is missing or invalid, and
-/// <c>501 Not Implemented</c> while JWT validation is not configured.
+/// Returns <c>401 Unauthorized</c> if the token is missing or invalid. It runs behind
+/// <see cref="OneSchemaConfiguredFilter.Jwt"/>, so only while JWT validation is configured.
 /// </summary>
 internal sealed class OneSchemaJwtValidationFilter : IEndpointFilter
 {
@@ -35,8 +35,6 @@ internal sealed class OneSchemaJwtValidationFilter : IEndpointFilter
         EndpointFilterDelegate next)
     {
         var validator = context.HttpContext.RequestServices.GetRequiredService<OneSchemaJwtContext>();
-        if (!validator.IsConfigured)
-            return OneSchemaConfiguredFilter.NotConfigured();
 
         // Find the IOneSchemaWebhookRequest argument from model binding
         var webhookRequest = FindWebhookRequest(context);

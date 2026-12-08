@@ -50,8 +50,7 @@ internal sealed class OneSchemaImporter(
         {
             Client = client,
             EmbedId = embedId,
-            ResumeAfterRow = options?.ResumeAfterRow ?? 0,
-            OnProgress = options?.OnProgress,
+            Options = options ?? new(),
         };
 
         return handler.ImportAsync(context, cancellationToken);

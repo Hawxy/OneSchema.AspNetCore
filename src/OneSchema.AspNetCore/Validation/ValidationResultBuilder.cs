@@ -61,7 +61,16 @@ public sealed class ValidationResultBuilder
     /// request maps when none is given.
     /// </summary>
     /// <exception cref="InvalidOperationException">No column is given and the request maps none.</exception>
-    public void ErrorForAllRows(ValidationHookRequestBase request, string message, string? column = null)
+    public void ErrorForAllRows(ValidationHookRequest request, string message, string? column = null)
+        => ErrorForAllRows(request, request.Rows, message, column);
+
+    /// <inheritdoc cref="ErrorForAllRows(ValidationHookRequest, string, string?)"/>
+    public void ErrorForAllRows<TValues>(ValidationHookRequest<TValues> request, string message, string? column = null)
+        where TValues : class
+        => ErrorForAllRows(request, request.Rows, message, column);
+
+    private void ErrorForAllRows(
+        ValidationHookRequestBase request, IEnumerable<RowBase> rows, string message, string? column)
     {
         int? columnIndex = null;
         if (column is null)
@@ -76,7 +85,7 @@ public sealed class ValidationResultBuilder
                 columnIndex = 0;
         }
 
-        foreach (var row in request.RowList)
+        foreach (var row in rows)
         {
             var result = ForRow(row).Error(column, message);
             if (columnIndex is not null)

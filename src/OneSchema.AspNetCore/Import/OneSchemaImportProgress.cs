@@ -17,7 +17,7 @@ namespace OneSchema.AspNetCore.Import;
 
 /// <summary>
 /// Running totals for one run of an import. Reported to
-/// <see cref="OneSchemaImportContext.OnProgress"/> as the import advances, and returned as its
+/// <see cref="OneSchemaImportOptions.OnProgress"/> as the import advances, and returned as its
 /// final result. A resumed run counts only the rows it processed itself.
 /// </summary>
 public sealed class OneSchemaImportProgress

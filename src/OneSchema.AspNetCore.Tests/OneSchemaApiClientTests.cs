@@ -348,15 +348,15 @@ public class OneSchemaApiClientTests
 
     // Routes the two API calls file streaming makes: column metadata (display name → key mapping
     // for First Name/Email) and the presigned URL lookup.
-    private static StubHttpMessageHandler FileStreamingStub()
+    internal static StubHttpMessageHandler FileStreamingStub()
         => new(request => request.RequestUri!.AbsolutePath.EndsWith("/imported-rows")
             ? JsonResponse(BuildPayload([]))
             : JsonResponse("""{"url":"https://bucket.s3.test/file.csv"}"""));
 
-    private static OneSchemaApiClient CreateClient(StubHttpMessageHandler stub)
+    internal static OneSchemaApiClient CreateClient(StubHttpMessageHandler stub)
         => new(new HttpClient(stub) { BaseAddress = OneSchemaApiOptions.UnitedStatesBaseAddress });
 
-    private static HttpResponseMessage JsonResponse(string json)
+    internal static HttpResponseMessage JsonResponse(string json)
         => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 
     private static int GetStartRow(HttpRequestMessage request)

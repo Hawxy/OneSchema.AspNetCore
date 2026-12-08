@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using System.Web;
 using OneSchema.AspNetCore.Client;
 using OneSchema.AspNetCore.Testing;
@@ -19,8 +17,8 @@ public class StreamResumeTests
     [Test]
     public async Task Paged_stream_asks_the_api_for_rows_from_the_start_row()
     {
-        var stub = new StubHttpMessageHandler(_ => Json(EmptyPage));
-        var client = Client(stub);
+        var stub = new StubHttpMessageHandler(_ => OneSchemaApiClientTests.JsonResponse(EmptyPage));
+        var client = OneSchemaApiClientTests.CreateClient(stub);
 
         await client.StreamImportedRowsAsync(123, pageSize: 50, startRow: 120).ToListAsync();
 
@@ -31,24 +29,22 @@ public class StreamResumeTests
     [Test]
     public async Task File_stream_skips_the_rows_before_the_start_row()
     {
-        var stub = new StubHttpMessageHandler(request => request.RequestUri!.AbsolutePath.EndsWith("/imported-rows")
-            ? Json(EmptyPage)
-            : Json("""{"url":"https://bucket.s3.test/file.csv"}"""));
-        var client = Client(stub);
+        var stub = OneSchemaApiClientTests.FileStreamingStub();
+        var client = OneSchemaApiClientTests.CreateClient(stub);
         client.FileStreamProvider = (_, _) =>
-            Task.FromResult<Stream>(new MemoryStream("Name\na\n\nb\nc\n"u8.ToArray()));
+            Task.FromResult<Stream>(new MemoryStream("Email\na@x.test\n\nb@x.test\nc@x.test\n"u8.ToArray()));
 
         var rows = await client.StreamImportedFileRowsAsync(123, startRow: 2).ToListAsync();
 
-        // The blank line is not a row, so the third row is "c".
-        await Assert.That(rows.Select(x => x["name"]!)).IsEquivalentTo(["c"]);
+        // The blank line is not a row, so the third row is the last.
+        await Assert.That(rows.Select(x => x["email"]!)).IsEquivalentTo(["c@x.test"]);
     }
 
     [Test]
     public async Task Fake_streams_start_at_the_start_row()
     {
         var fake = new FakeOneSchemaApiClient();
-        fake.SetRows(1, Rows(5));
+        fake.SetRows(1, FakeOneSchemaApiClientTests.Rows(5));
 
         var paged = await fake.StreamImportedRowsAsync(1, pageSize: 2, startRow: 3).ToListAsync();
         var file = await fake.StreamImportedFileRowsAsync(1, startRow: 4).ToListAsync();
@@ -61,7 +57,7 @@ public class StreamResumeTests
     public async Task Fake_failure_fails_every_call_until_cleared()
     {
         var fake = new FakeOneSchemaApiClient();
-        fake.SetRows(1, Rows(2));
+        fake.SetRows(1, FakeOneSchemaApiClientTests.Rows(2));
         fake.SetFailure(1, new HttpRequestException("down"));
 
         await Assert.That(() => fake.FindEmbedAsync(1)).Throws<HttpRequestException>();
@@ -77,7 +73,7 @@ public class StreamResumeTests
     public async Task Fake_failure_after_rows_yields_them_first_and_leaves_other_calls_working()
     {
         var fake = new FakeOneSchemaApiClient();
-        fake.SetRows(1, Rows(5));
+        fake.SetRows(1, FakeOneSchemaApiClientTests.Rows(5));
         fake.SetFailure(1, new HttpRequestException("down"), afterRows: 2);
         var yielded = new List<string>();
 
@@ -90,15 +86,4 @@ public class StreamResumeTests
         await Assert.That(yielded).IsEquivalentTo(["n0", "n1"]);
         await Assert.That(await fake.FindEmbedAsync(1)).IsNotNull();
     }
-
-    private static OneSchemaApiClient Client(StubHttpMessageHandler stub)
-        => new(new HttpClient(stub) { BaseAddress = OneSchemaApiOptions.UnitedStatesBaseAddress });
-
-    private static HttpResponseMessage Json(string json)
-        => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
-
-    private static Dictionary<string, string?>[] Rows(int count)
-        => Enumerable.Range(0, count)
-            .Select(i => new Dictionary<string, string?> { ["name"] = $"n{i}" })
-            .ToArray();
 }

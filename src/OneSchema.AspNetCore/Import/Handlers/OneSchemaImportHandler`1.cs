@@ -22,7 +22,7 @@ namespace OneSchema.AspNetCore.Import.Handlers;
 /// single batch is persisted.
 /// <para>
 /// No exceptions are caught: failures from the API client, <see cref="ProcessBatchAsync"/>, and
-/// cancellation all propagate to the caller. <see cref="OneSchemaImportContext.OnProgress"/>
+/// cancellation all propagate to the caller. <see cref="OneSchemaImportOptions.OnProgress"/>
 /// fires only after a batch succeeds, so reported totals never include a failed batch, and its
 /// <see cref="OneSchemaImportProgress.LastRowNumber"/> is where an interrupted import resumes.
 /// </para>
@@ -86,20 +86,20 @@ public abstract class OneSchemaImportHandler<TRow> : IOneSchemaImportHandler
     /// The row source for the import. Defaults to streaming the imported CSV file — a fixed
     /// three requests, regardless of row count. Override to page the imported-rows endpoint instead,
     /// e.g. when the presigned file host is unreachable from the importing environment. An override
-    /// must start after <see cref="OneSchemaImportContext.ResumeAfterRow"/>, or a resumed import
+    /// must start after <see cref="OneSchemaImportOptions.ResumeAfterRow"/>, or a resumed import
     /// processes its first rows twice:
     /// <code>
     /// protected override IAsyncEnumerable&lt;ContactRow&gt; StreamRowsAsync(
     ///     OneSchemaImportContext context, CancellationToken cancellationToken)
     ///     =&gt; context.Client.StreamImportedRowsAsync&lt;ContactRow&gt;(
-    ///         context.EmbedId, BatchSize, context.ResumeAfterRow, cancellationToken);
+    ///         context.EmbedId, BatchSize, context.Options.ResumeAfterRow, cancellationToken);
     /// </code>
     /// </summary>
     protected virtual IAsyncEnumerable<TRow> StreamRowsAsync(
         OneSchemaImportContext context,
         CancellationToken cancellationToken)
         => context.Client.StreamImportedFileRowsAsync<TRow>(
-            context.EmbedId, startRow: context.ResumeAfterRow, cancellationToken: cancellationToken);
+            context.EmbedId, startRow: context.Options.ResumeAfterRow, cancellationToken: cancellationToken);
 
     /// <summary>
     /// Runs the stream → prepare → batch → aggregate loop. Override to wrap the whole import in a
@@ -114,7 +114,7 @@ public abstract class OneSchemaImportHandler<TRow> : IOneSchemaImportHandler
         var imported = 0;
         var skipped = 0;
         var refused = 0;
-        var lastRowNumber = context.ResumeAfterRow;
+        var lastRowNumber = context.Options.ResumeAfterRow;
         var batch = new List<TRow>(BatchSize);
 
         OneSchemaImportProgress Progress()
@@ -131,8 +131,8 @@ public abstract class OneSchemaImportHandler<TRow> : IOneSchemaImportHandler
             refused += result.Refused;
             batch.Clear();
 
-            if (context.OnProgress is not null)
-                await context.OnProgress(Progress(), cancellationToken);
+            if (context.Options.OnProgress is not null)
+                await context.Options.OnProgress(Progress(), cancellationToken);
         }
 
         await foreach (var row in StreamRowsAsync(context, cancellationToken))

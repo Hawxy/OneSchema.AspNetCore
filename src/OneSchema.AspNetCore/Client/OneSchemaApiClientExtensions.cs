@@ -45,7 +45,7 @@ public static class OneSchemaApiClientExtensions
     {
         services.Configure(configure);
         services.TryAddTransient<OneSchemaEmbedVerifier>();
-        OneSchemaConfiguration.Register<ApiSettingsCheck>(services);
+        OneSchemaConfiguration.Register<OneSchemaApiOptions>(services);
         return services.AddHttpClient<IOneSchemaApiClient, OneSchemaApiClient>(static (sp, client) =>
         {
             var options = sp.GetRequiredService<IOptions<OneSchemaApiOptions>>().Value;

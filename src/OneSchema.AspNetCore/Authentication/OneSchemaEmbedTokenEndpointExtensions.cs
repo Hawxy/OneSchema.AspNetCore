@@ -64,7 +64,6 @@ public static class OneSchemaEmbedTokenEndpointExtensions
                 ClientId = options.Value.ClientId,
             });
         })
-        .AddEndpointFilter(new OneSchemaConfiguredFilter(
-            static services => services.GetRequiredService<OneSchemaJwtContext>().IsConfigured));
+        .AddEndpointFilter(OneSchemaConfiguredFilter.Jwt);
     }
 }

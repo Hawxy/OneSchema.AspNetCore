@@ -45,7 +45,7 @@ public static class OneSchemaAuthenticationExtensions
         services.TryAddSingleton<OneSchemaJwtContext>();
         services.TryAddTransient<OneSchemaEmbedVerifier>();
         services.Configure(configure);
-        OneSchemaConfiguration.Register<JwtSettingsCheck>(services);
+        OneSchemaConfiguration.Register<OneSchemaJwtOptions>(services);
         return services;
     }
 
@@ -72,7 +72,9 @@ public static class OneSchemaAuthenticationExtensions
     public static TBuilder RequireOneSchemaJwtValidation<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder
     {
-        return builder.AddEndpointFilter(new OneSchemaJwtValidationFilter());
+        return builder
+            .AddEndpointFilter(OneSchemaConfiguredFilter.Jwt)
+            .AddEndpointFilter(new OneSchemaJwtValidationFilter());
     }
 }
 

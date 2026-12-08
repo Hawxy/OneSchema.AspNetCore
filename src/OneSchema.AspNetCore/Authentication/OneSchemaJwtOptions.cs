@@ -18,7 +18,7 @@ namespace OneSchema.AspNetCore.Authentication;
 /// <summary>
 /// Options for configuring OneSchema JWT validation on webhook endpoints.
 /// </summary>
-public class OneSchemaJwtOptions
+public class OneSchemaJwtOptions : IOneSchemaSettings
 {
     /// <summary>
     /// The OneSchema client id. Used to validate the <c>iss</c> (issuer) claim.
@@ -45,7 +45,19 @@ public class OneSchemaJwtOptions
     /// <summary>
     /// Whether <see cref="ClientId"/> and <see cref="ClientSecret"/> are both set (not blank).
     /// </summary>
-    public bool IsConfigured =>
-        !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);
+    public bool IsConfigured => !MissingSettings.Any();
+
+    internal IEnumerable<string> MissingSettings
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(ClientId))
+                yield return nameof(ClientId);
+            if (string.IsNullOrWhiteSpace(ClientSecret))
+                yield return nameof(ClientSecret);
+        }
+    }
+
+    IEnumerable<string> IOneSchemaSettings.MissingSettings => MissingSettings;
 }
 

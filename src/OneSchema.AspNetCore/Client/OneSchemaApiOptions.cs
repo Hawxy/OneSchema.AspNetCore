@@ -18,7 +18,7 @@ namespace OneSchema.AspNetCore.Client;
 /// <summary>
 /// Options for configuring the OneSchema API client.
 /// </summary>
-public class OneSchemaApiOptions
+public class OneSchemaApiOptions : IOneSchemaSettings
 {
     /// <summary>
     /// Base address for the US region (<c>https://api.oneschema.co</c>). This is the default.
@@ -56,25 +56,24 @@ public class OneSchemaApiOptions
     /// </summary>
     public OneSchemaRegion? Region
     {
-        get => BaseAddress == UnitedStatesBaseAddress ? OneSchemaRegion.UnitedStates
-            : BaseAddress == EuropeBaseAddress ? OneSchemaRegion.Europe
-            : BaseAddress == CanadaBaseAddress ? OneSchemaRegion.Canada
-            : BaseAddress == AustraliaBaseAddress ? OneSchemaRegion.Australia
-            : null;
-        set => BaseAddress = value switch
-        {
-            OneSchemaRegion.UnitedStates => UnitedStatesBaseAddress,
-            OneSchemaRegion.Europe => EuropeBaseAddress,
-            OneSchemaRegion.Canada => CanadaBaseAddress,
-            OneSchemaRegion.Australia => AustraliaBaseAddress,
-            _ => BaseAddress,
-        };
+        get => Regions.Where(x => x.Address == BaseAddress).Select(x => (OneSchemaRegion?)x.Region).FirstOrDefault();
+        set => BaseAddress = Regions.Where(x => x.Region == value).Select(x => x.Address).FirstOrDefault() ?? BaseAddress;
     }
+
+    private static readonly (OneSchemaRegion Region, Uri Address)[] Regions =
+    [
+        (OneSchemaRegion.UnitedStates, UnitedStatesBaseAddress),
+        (OneSchemaRegion.Europe, EuropeBaseAddress),
+        (OneSchemaRegion.Canada, CanadaBaseAddress),
+        (OneSchemaRegion.Australia, AustraliaBaseAddress),
+    ];
 
     /// <summary>
     /// Whether <see cref="ApiKey"/> is set (not blank).
     /// </summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
+
+    IEnumerable<string> IOneSchemaSettings.MissingSettings => IsConfigured ? [] : [nameof(ApiKey)];
 }
 
 /// <summary>

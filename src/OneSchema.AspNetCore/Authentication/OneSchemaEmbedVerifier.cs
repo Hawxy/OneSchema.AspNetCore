@@ -14,6 +14,7 @@
    limitations under the License.
  */
 using System.Security.Claims;
+using OneSchema.AspNetCore.Api;
 using OneSchema.AspNetCore.Client;
 
 namespace OneSchema.AspNetCore.Authentication;
@@ -89,7 +90,4 @@ public static class OneSchemaClaimTypes
 {
     /// <summary>The user the token was generated for (<c>user_id</c>).</summary>
     public const string UserId = "user_id";
-
-    internal static string? FindOneSchemaClaim(this ClaimsIdentity? identity, string type)
-        => identity?.FindFirst(type)?.Value;
 }

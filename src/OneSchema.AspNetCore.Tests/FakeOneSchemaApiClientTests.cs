@@ -190,7 +190,7 @@ public class FakeOneSchemaApiClientTests
         await Assert.That(url.ToString()).Contains("/embeds/42/");
     }
 
-    private static Dictionary<string, string?>[] Rows(int count)
+    internal static Dictionary<string, string?>[] Rows(int count)
         => Enumerable.Range(0, count)
             .Select(i => new Dictionary<string, string?> { ["name"] = $"n{i}" })
             .ToArray();

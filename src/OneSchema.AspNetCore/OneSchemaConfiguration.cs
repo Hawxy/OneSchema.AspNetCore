@@ -37,11 +37,11 @@ namespace OneSchema.AspNetCore;
 /// </remarks>
 public sealed class OneSchemaConfiguration
 {
-    private readonly IReadOnlyList<IOneSchemaSettingsCheck> _checks;
+    private readonly Lazy<IReadOnlyList<string>> _missing;
 
     internal OneSchemaConfiguration(IEnumerable<IOneSchemaSettingsCheck> checks)
     {
-        _checks = [.. checks];
+        _missing = new(() => [.. checks.SelectMany(static x => x.MissingSettings)]);
     }
 
     /// <summary>Whether no registered feature is missing a setting.</summary>
@@ -51,12 +51,12 @@ public sealed class OneSchemaConfiguration
     /// The settings that are not set, by option name (<c>ClientId</c>, <c>ClientSecret</c>,
     /// <c>ApiKey</c>). Empty when <see cref="IsConfigured"/>.
     /// </summary>
-    public IReadOnlyList<string> MissingSettings => [.. _checks.SelectMany(static x => x.MissingSettings)];
+    public IReadOnlyList<string> MissingSettings => _missing.Value;
 
-    internal static void Register<TCheck>(IServiceCollection services)
-        where TCheck : class, IOneSchemaSettingsCheck
+    internal static void Register<TOptions>(IServiceCollection services)
+        where TOptions : class, IOneSchemaSettings
     {
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IOneSchemaSettingsCheck, TCheck>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IOneSchemaSettingsCheck, SettingsCheck<TOptions>>());
         services.TryAddSingleton(static sp => new OneSchemaConfiguration(sp.GetServices<IOneSchemaSettingsCheck>()));
     }
 }
@@ -102,8 +102,13 @@ public static class OneSchemaConfigurationExtensions
     /// </example>
     public static TBuilder RequireOneSchemaConfigured<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder
-        => builder.AddEndpointFilter(new OneSchemaConfiguredFilter(
-            static services => services.GetRequiredService<OneSchemaConfiguration>().IsConfigured));
+        => builder.AddEndpointFilter(OneSchemaConfiguredFilter.AllFeatures);
+}
+
+/// <summary>An options class that can name its required settings that are not set.</summary>
+internal interface IOneSchemaSettings
+{
+    IEnumerable<string> MissingSettings { get; }
 }
 
 /// <summary>One registered feature's settings.</summary>
@@ -112,40 +117,27 @@ internal interface IOneSchemaSettingsCheck
     IEnumerable<string> MissingSettings { get; }
 }
 
-internal sealed class JwtSettingsCheck(IOptions<OneSchemaJwtOptions> options) : IOneSchemaSettingsCheck
+internal sealed class SettingsCheck<TOptions>(IOptions<TOptions> options) : IOneSchemaSettingsCheck
+    where TOptions : class, IOneSchemaSettings
 {
-    public IEnumerable<string> MissingSettings
-    {
-        get
-        {
-            if (string.IsNullOrWhiteSpace(options.Value.ClientId))
-                yield return nameof(OneSchemaJwtOptions.ClientId);
-            if (string.IsNullOrWhiteSpace(options.Value.ClientSecret))
-                yield return nameof(OneSchemaJwtOptions.ClientSecret);
-        }
-    }
-}
-
-internal sealed class ApiSettingsCheck(IOptions<OneSchemaApiOptions> options) : IOneSchemaSettingsCheck
-{
-    public IEnumerable<string> MissingSettings
-    {
-        get
-        {
-            if (!options.Value.IsConfigured)
-                yield return nameof(OneSchemaApiOptions.ApiKey);
-        }
-    }
+    public IEnumerable<string> MissingSettings => options.Value.MissingSettings;
 }
 
 /// <summary>Answers 501 while <paramref name="isConfigured"/> is false.</summary>
 internal sealed class OneSchemaConfiguredFilter(Func<IServiceProvider, bool> isConfigured) : IEndpointFilter
 {
-    public const string NotConfiguredDetail = "OneSchema is not configured for this environment.";
+    /// <summary>Requires the settings of every registered feature.</summary>
+    public static readonly OneSchemaConfiguredFilter AllFeatures = new(
+        static services => services.GetRequiredService<OneSchemaConfiguration>().IsConfigured);
+
+    /// <summary>Requires the client id and client secret.</summary>
+    public static readonly OneSchemaConfiguredFilter Jwt = new(
+        static services => services.GetRequiredService<OneSchemaJwtContext>().IsConfigured);
 
     public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
-        => isConfigured(context.HttpContext.RequestServices) ? next(context) : ValueTask.FromResult<object?>(NotConfigured());
-
-    public static IResult NotConfigured()
-        => Results.Problem(detail: NotConfiguredDetail, statusCode: StatusCodes.Status501NotImplemented);
+        => isConfigured(context.HttpContext.RequestServices)
+            ? next(context)
+            : ValueTask.FromResult<object?>(Results.Problem(
+                detail: "OneSchema is not configured for this environment.",
+                statusCode: StatusCodes.Status501NotImplemented));
 }

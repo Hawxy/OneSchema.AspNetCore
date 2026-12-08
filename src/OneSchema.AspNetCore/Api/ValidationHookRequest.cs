@@ -29,22 +29,6 @@ public abstract class ValidationHookRequestBase : IOneSchemaWebhookRequest
     public ClaimsIdentity? Identity { get; set; }
 
     /// <summary>
-    /// The <c>user_id</c> the validated embed token was generated for, or <see langword="null"/> when
-    /// <see cref="Identity"/> is.
-    /// </summary>
-    [JsonIgnore]
-    public string? UserId => Identity.FindOneSchemaClaim(OneSchemaClaimTypes.UserId);
-
-    /// <summary>
-    /// The value of a claim signed into the validated embed token, or <see langword="null"/> when the
-    /// token carries no such claim or <see cref="Identity"/> is null.
-    /// </summary>
-    public string? FindClaim(string type) => Identity.FindOneSchemaClaim(type);
-
-    /// <summary>The rows of the request, whatever their values are deserialized into.</summary>
-    internal abstract IReadOnlyList<RowBase> RowList { get; }
-
-    /// <summary>
     /// Ordered array of mapped columns. Used for referencing custom columns.
     /// </summary>
     [JsonPropertyName("columns")]
@@ -114,8 +98,6 @@ public class ValidationHookRequest : ValidationHookRequestBase
     /// </summary>
     [JsonPropertyName("rows")]
     public required Row[] Rows { get; set; }
-
-    internal override IReadOnlyList<RowBase> RowList => Rows;
 }
 
 /// <summary>
@@ -136,8 +118,6 @@ public class ValidationHookRequest<TValues> : ValidationHookRequestBase where TV
     /// <summary>Typed rows.</summary>
     [JsonPropertyName("rows")]
     public required Row<TValues>[] Rows { get; set; }
-
-    internal override IReadOnlyList<RowBase> RowList => Rows;
 }
 
 /// <summary>

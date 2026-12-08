@@ -58,11 +58,11 @@ public class ImportResumeTests(ImportAlbaFixture fixture)
         {
             Client = fake,
             EmbedId = 1,
-            OnProgress = (p, _) =>
+            Options = new() { OnProgress = (p, _) =>
             {
                 lastReported = p.LastRowNumber;
                 return Task.CompletedTask;
-            },
+            } },
         })).Throws<HttpRequestException>();
 
         fake.ClearFailure(1);
@@ -70,7 +70,7 @@ public class ImportResumeTests(ImportAlbaFixture fixture)
         {
             Client = fake,
             EmbedId = 1,
-            ResumeAfterRow = lastReported,
+            Options = new() { ResumeAfterRow = lastReported },
         });
 
         // The third row was read but its batch never completed, so the resumed run reads it again.
@@ -83,9 +83,9 @@ public class ImportResumeTests(ImportAlbaFixture fixture)
     public async Task The_importer_resumes_a_handler_from_its_options()
     {
         fixture.FakeClient.SetRows(301,
-            Contact("one@resume.test"),
-            Contact("two@resume.test"),
-            Contact("three@resume.test"));
+            ImportHandlerTests.Contact("one@resume.test"),
+            ImportHandlerTests.Contact("two@resume.test"),
+            ImportHandlerTests.Contact("three@resume.test"));
 
         await using var scope = fixture.Host.Services.CreateAsyncScope();
         var importer = scope.ServiceProvider.GetRequiredService<IOneSchemaImporter>();
@@ -98,7 +98,4 @@ public class ImportResumeTests(ImportAlbaFixture fixture)
 
     private static Dictionary<string, string?>[] Named(params string[] names)
         => names.Select(x => new Dictionary<string, string?> { ["name"] = x }).ToArray();
-
-    private static Dictionary<string, string?> Contact(string email)
-        => new() { ["first_name"] = "Test", ["email"] = email };
 }
