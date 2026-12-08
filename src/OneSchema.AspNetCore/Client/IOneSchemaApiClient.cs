@@ -91,6 +91,15 @@ public interface IOneSchemaApiClient
     Task<EmbedDetail> GetEmbedAsync(int embedId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Gets an embed session's details, or <see langword="null"/> when OneSchema knows no embed
+    /// session with that id (the API answers <c>404</c> or <c>422</c>).
+    /// Throws <see cref="HttpRequestException"/> for any other non-success status code.
+    /// </summary>
+    /// <param name="embedId">The id of the embed session.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
+    Task<EmbedDetail?> FindEmbedAsync(int embedId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Gets a presigned URL for the imported CSV file of an embed session. The URL is valid for
     /// 15 minutes and must be downloaded without the OneSchema API key. Note the file's headers
     /// are template column display names, not template column keys — the streaming variants remap

@@ -16,6 +16,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace OneSchema.AspNetCore.Authentication;
@@ -29,7 +30,8 @@ public static class OneSchemaEmbedTokenEndpointExtensions
     /// Maps a GET endpoint at <paramref name="pattern"/> that mints an embed token via
     /// <see cref="OneSchemaJwtContext.GenerateEmbedToken"/> and returns it together with the
     /// configured client id as a <see cref="OneSchemaEmbedTokenResponse"/>. The endpoint is not
-    /// authenticated by default — chain your own requirements onto the returned builder.
+    /// authenticated by default — chain your own requirements onto the returned builder. It answers
+    /// <c>501 Not Implemented</c> while the client id or client secret is not set.
     /// </summary>
     /// <example>
     /// <code>
@@ -61,6 +63,8 @@ public static class OneSchemaEmbedTokenEndpointExtensions
                 Jwt = jwt,
                 ClientId = options.Value.ClientId,
             });
-        });
+        })
+        .AddEndpointFilter(new OneSchemaConfiguredFilter(
+            static services => services.GetRequiredService<OneSchemaJwtContext>().IsConfigured));
     }
 }

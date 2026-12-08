@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using OneSchema.AspNetCore;
 using OneSchema.AspNetCore.Authentication;
 using OneSchema.AspNetCore.Client;
 using OneSchema.AspNetCore.Import;
@@ -60,7 +61,8 @@ app.MapPost("/imports/{embedId:int}",
 
         var progress = await importer.ImportAsync(templateKey, embedId, cancellationToken: cancellationToken);
         return Results.Ok(progress);
-    });
+    })
+    .RequireOneSchemaConfigured();
 
 app.Run();
 

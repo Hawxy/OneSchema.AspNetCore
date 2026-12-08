@@ -38,6 +38,14 @@ public sealed class EmbedDetail
     [JsonPropertyName("imported_row_count")]
     public int? ImportedRowCount { get; set; }
 
+    /// <summary>
+    /// The embed token the session was opened with, or <see langword="null"/> when it was opened
+    /// without one. Its signature and claims identify who opened the session; see
+    /// <see cref="Authentication.OneSchemaEmbedVerifier"/>.
+    /// </summary>
+    [JsonPropertyName("user_jwt")]
+    public string? UserJwt { get; set; }
+
     /// <summary>The columns of the embed session.</summary>
     [JsonPropertyName("columns")]
     public EmbedColumn[]? Columns { get; set; }

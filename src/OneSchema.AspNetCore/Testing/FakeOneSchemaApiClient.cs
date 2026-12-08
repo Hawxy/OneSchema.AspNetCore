@@ -45,6 +45,7 @@ public sealed class FakeOneSchemaApiClient : IOneSchemaApiClient
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     private readonly ConcurrentDictionary<int, Dictionary<string, string?>[]> _rows = new();
+    private readonly ConcurrentDictionary<int, EmbedDetail> _embeds = new();
 
     /// <summary>
     /// Template key stamped on every synthesized response envelope.
@@ -58,6 +59,17 @@ public sealed class FakeOneSchemaApiClient : IOneSchemaApiClient
     public void SetRows(int embedId, params Dictionary<string, string?>[] rows)
     {
         _rows[embedId] = rows;
+    }
+
+    /// <summary>
+    /// Replaces the details returned for <paramref name="embed"/>'s id by
+    /// <see cref="GetEmbedAsync"/> and <see cref="FindEmbedAsync"/>, such as the
+    /// <see cref="EmbedDetail.UserJwt"/> the session was opened with.
+    /// </summary>
+    public void SetEmbed(EmbedDetail embed)
+    {
+        ArgumentNullException.ThrowIfNull(embed);
+        _embeds[embed.Id] = embed;
     }
 
     /// <summary>
@@ -143,15 +155,30 @@ public sealed class FakeOneSchemaApiClient : IOneSchemaApiClient
     }
 
     /// <inheritdoc />
-    /// <remarks>Synthesized from the seeded rows: status <c>"imported"</c>, columns from the union
-    /// of row keys with the key as the column name.</remarks>
+    /// <remarks>The embed given to <see cref="SetEmbed"/>, otherwise synthesized from the seeded rows:
+    /// status <c>"imported"</c>, columns from the union of row keys with the key as the column name.</remarks>
     public Task<EmbedDetail> GetEmbedAsync(int embedId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_embeds.GetValueOrDefault(embedId) ?? Synthesize(embedId));
+    }
 
+    /// <inheritdoc />
+    /// <remarks>The embed given to <see cref="SetEmbed"/>, otherwise one synthesized as
+    /// <see cref="GetEmbedAsync"/> does when rows are seeded for the id; <see langword="null"/> when
+    /// neither is.</remarks>
+    public Task<EmbedDetail?> FindEmbedAsync(int embedId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(
+            _embeds.GetValueOrDefault(embedId) ?? (_rows.ContainsKey(embedId) ? Synthesize(embedId) : null));
+    }
+
+    private EmbedDetail Synthesize(int embedId)
+    {
         var rows = _rows.GetValueOrDefault(embedId) ?? [];
 
-        return Task.FromResult(new EmbedDetail
+        return new EmbedDetail
         {
             Id = embedId,
             TemplateKey = TemplateKey,
@@ -166,7 +193,7 @@ public sealed class FakeOneSchemaApiClient : IOneSchemaApiClient
                     TemplateColumnKey = key,
                 })
                 .ToArray(),
-        });
+        };
     }
 
     /// <inheritdoc />

@@ -1,3 +1,4 @@
+using OneSchema.AspNetCore.Client;
 using OneSchema.AspNetCore.Testing;
 
 namespace OneSchema.AspNetCore.Tests;
@@ -144,6 +145,39 @@ public class FakeOneSchemaApiClientTests
         await Assert.That(embed.Status).IsEqualTo("imported");
         await Assert.That(embed.ImportedRowCount).IsEqualTo(3);
         await Assert.That(embed.Columns!.Select(x => x.TemplateColumnKey)).IsEquivalentTo(["name"]);
+    }
+
+    [Test]
+    public async Task Find_embed_is_null_for_an_embed_neither_seeded_nor_set()
+    {
+        var fake = new FakeOneSchemaApiClient();
+
+        await Assert.That(await fake.FindEmbedAsync(7)).IsNull();
+    }
+
+    [Test]
+    public async Task Find_embed_synthesizes_from_seeded_rows()
+    {
+        var fake = new FakeOneSchemaApiClient();
+        fake.SetRows(7, Rows(3));
+
+        var embed = await fake.FindEmbedAsync(7);
+
+        await Assert.That(embed!.ImportedRowCount).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task A_set_embed_is_what_get_and_find_answer()
+    {
+        var fake = new FakeOneSchemaApiClient();
+        fake.SetRows(7, Rows(3));
+        fake.SetEmbed(new EmbedDetail { Id = 7, TemplateKey = "contacts", Status = "mapping", UserJwt = "a.b.c" });
+
+        var found = await fake.FindEmbedAsync(7);
+        var got = await fake.GetEmbedAsync(7);
+
+        await Assert.That(found!.UserJwt).IsEqualTo("a.b.c");
+        await Assert.That(got.Status).IsEqualTo("mapping");
     }
 
     [Test]

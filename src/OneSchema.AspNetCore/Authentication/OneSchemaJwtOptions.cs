@@ -35,5 +35,11 @@ public class OneSchemaJwtOptions
     /// Defaults to 5 minutes.
     /// </summary>
     public TimeSpan ClockSkew { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Whether <see cref="ClientId"/> and <see cref="ClientSecret"/> are both set (not blank).
+    /// </summary>
+    public bool IsConfigured =>
+        !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);
 }
 

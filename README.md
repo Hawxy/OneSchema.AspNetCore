@@ -210,6 +210,55 @@ app.MapOneSchemaEmbedToken("/validation/jwt", httpContext => new OneSchemaEmbedT
 For a custom response shape, inject the `OneSchemaJwtContext` singleton and call
 `GenerateEmbedToken(userId, additionalClaims)` directly.
 
+### Verifying Who Opened an Embed Session
+
+The API key is organisation-wide, so an embed id sent from a browser proves nothing about who
+opened the session. The session's embed token does: OneSchema keeps the token the importer was
+opened with, and this host signed it for one user. `OneSchemaEmbedVerifier` reads the session,
+checks it was opened for the expected template, validates its token, and returns the token's
+claims, or `null` for an unknown embed, another template, a missing token, or a token this host
+did not sign (or that has expired). It needs both `AddOneSchemaJwtValidation` and
+`AddOneSchemaApiClient`; either registers it.
+
+```csharp
+app.MapPost("/imports/{embedId:int}", async (
+    int embedId, OneSchemaEmbedVerifier verifier, HttpContext httpContext, CancellationToken ct) =>
+{
+    var identity = await verifier.VerifyAsync(embedId, "contacts", ct);
+    if (identity?.FindFirst("user_id")?.Value != httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier))
+        return Results.NotFound();
+
+    // the caller opened this session: import it
+});
+```
+
+## Running Without OneSchema Settings
+
+A host starts with its OneSchema settings blank, so environments without a OneSchema account keep
+working. Nothing is checked at startup and nothing fails until a OneSchema endpoint is called:
+
+- `RequireOneSchemaJwtValidation()` and `MapOneSchemaEmbedToken` answer `501 Not Implemented`
+  while the client id or client secret is blank.
+- `RequireOneSchemaConfigured()` answers `501` on any endpoint or route group while any setting
+  of a registered feature is blank (client id and secret for JWT validation, API key for the API
+  client). It runs as an endpoint filter, so authentication and authorization answer first.
+- `OneSchemaConfiguration` reports `IsConfigured` and the `MissingSettings` by name, for logging
+  or a page that says import is not set up.
+
+```csharp
+var import = app.MapGroup("/import")
+    .RequireAuthorization()
+    .RequireOneSchemaConfigured();
+```
+
+To refuse to start instead, validate the options on start:
+
+```csharp
+builder.Services.AddOptions<OneSchemaJwtOptions>()
+    .Validate(o => o.IsConfigured, "OneSchema client id and secret are required.")
+    .ValidateOnStart();
+```
+
 ## OneSchema API Client
 
 The library includes a typed client for the OneSchema REST API, wrapping the
@@ -370,6 +419,19 @@ fake.SetRows(1234, new ContactRow { FirstName = "Jane", Email = "jane@example.co
 
 services.RemoveAll<IOneSchemaApiClient>();
 services.AddSingleton<IOneSchemaApiClient>(fake);
+```
+
+`GetEmbedAsync` and `FindEmbedAsync` synthesize a session from the seeded rows. To control the
+session, such as the token it was opened with, set it explicitly:
+
+```csharp
+fake.SetEmbed(new EmbedDetail
+{
+    Id = 1234,
+    TemplateKey = "contacts",
+    Status = "imported",
+    UserJwt = jwtContext.GenerateEmbedToken("user-1"),
+});
 ```
 
 ## Webhook Submission

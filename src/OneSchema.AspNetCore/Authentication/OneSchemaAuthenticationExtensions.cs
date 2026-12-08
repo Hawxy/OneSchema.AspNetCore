@@ -16,6 +16,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace OneSchema.AspNetCore.Authentication;
 
@@ -41,8 +42,10 @@ public static class OneSchemaAuthenticationExtensions
         this IServiceCollection services,
         Action<OneSchemaJwtOptions> configure)
     {
-        services.AddSingleton<OneSchemaJwtContext>();
+        services.TryAddSingleton<OneSchemaJwtContext>();
+        services.TryAddTransient<OneSchemaEmbedVerifier>();
         services.Configure(configure);
+        OneSchemaConfiguration.Register<JwtSettingsCheck>(services);
         return services;
     }
 
@@ -50,7 +53,8 @@ public static class OneSchemaAuthenticationExtensions
     /// Adds JWT validation to this endpoint. The filter extracts the <c>embed_user_jwt</c>
     /// from the request body and validates its signature, issuer, and expiration using
     /// the options registered via <see cref="AddOneSchemaJwtValidation"/>.
-    /// Returns <c>401 Unauthorized</c> if the token is missing or invalid.
+    /// Returns <c>401 Unauthorized</c> if the token is missing or invalid, and
+    /// <c>501 Not Implemented</c> while the client id or client secret is not set.
     /// </summary>
     /// <example>
     /// <code>

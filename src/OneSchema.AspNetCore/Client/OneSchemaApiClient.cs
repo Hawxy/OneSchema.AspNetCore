@@ -14,6 +14,7 @@
    limitations under the License.
  */
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -85,6 +86,19 @@ public sealed class OneSchemaApiClient(HttpClient httpClient) : IOneSchemaApiCli
         using var response = await httpClient.GetAsync($"v1/embeds/{embedId}", cancellationToken);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<EmbedDetail>(SerializerOptions, cancellationToken))!;
+    }
+
+    /// <inheritdoc />
+    public async Task<EmbedDetail?> FindEmbedAsync(int embedId, CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.GetAsync($"v1/embeds/{embedId}", cancellationToken);
+
+        // OneSchema answers an unknown embed id with 422 rather than 404.
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity)
+            return null;
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<EmbedDetail>(SerializerOptions, cancellationToken);
     }
 
     /// <inheritdoc />

@@ -49,4 +49,9 @@ public class OneSchemaApiOptions
     /// The base address of the OneSchema API. Defaults to <see cref="UnitedStatesBaseAddress"/>.
     /// </summary>
     public Uri BaseAddress { get; set; } = UnitedStatesBaseAddress;
+
+    /// <summary>
+    /// Whether <see cref="ApiKey"/> is set (not blank).
+    /// </summary>
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 }
