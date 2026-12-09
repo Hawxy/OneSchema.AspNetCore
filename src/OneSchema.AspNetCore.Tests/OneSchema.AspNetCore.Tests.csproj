@@ -9,7 +9,7 @@
 
     <ItemGroup>
       <PackageReference Include="Alba" Version="8.5.3" />
-      <PackageReference Include="TUnit" Version="1.61.38" />
+      <PackageReference Include="TUnit" Version="1.63.0" />
     </ItemGroup>
 
     <ItemGroup>
